@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VicApe3k screens</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; background: #202226; color: #dcdee2; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
+  body.screens [data-only="tiles"], body.tiles [data-only="screens"] { display: none !important; }
+  #side { width: 326px; flex: none; height: 100%; overflow-y: auto; padding: 12px; background: #2a2d32; border-right: 1px solid #15161a; }
+  section { margin-bottom: 14px; }
+  h2 { font-size: 12px; font-weight: 600; color: #a3a8b2; margin: 0 0 6px; }
+  button, select, input[type=text] { font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 4px 9px; }
+  button, select { cursor: pointer; }
+  button:hover { background: #454a53; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8fb7ff; outline-offset: 1px; }
+  button.on { background: #35527f; border-color: #8fb7ff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #tabs button { padding: 6px; font-weight: 600; }
+  #screens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #screens button { padding: 4px; text-align: center; }
+  #screens canvas { display: block; width: 100%; aspect-ratio: 176 / 144; image-rendering: pixelated; margin-bottom: 2px; }
+  #tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  #apes { display: flex; gap: 5px; margin-top: 5px; }
+  .tile { position: relative; padding: 3px; background: #000; touch-action: none; line-height: 0; }
+  .tile:hover { background: #15171b; }
+  .tile.on { background: #000; outline: 2px solid #8fb7ff; }
+  .tile canvas { width: 48px; height: 32px; image-rendering: pixelated; pointer-events: none; }
+  .tile.bad::after { content: "!"; position: absolute; right: 2px; top: 1px; font: 700 11px/13px "Segoe UI", sans-serif; width: 13px; background: #fff; color: #000; border-radius: 7px; }
+  .sw { width: 26px; height: 22px; padding: 0; border: 2px solid #15161a; font: 700 10px/1 "Segoe UI", sans-serif; }
+  .sw.on { outline: 2px solid #fff; }
+  #pens .sw { width: 30px; height: 26px; }
+  .lab { width: 44px; }
+  .msg { min-height: 36px; color: #b9bec8; margin: 6px 0 0; }
+  main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #frame { line-height: 0; touch-action: none; }
+  #view { display: block; cursor: crosshair; image-rendering: pixelated; }
+  #info { height: 28px; display: flex; align-items: center; color: #a3a8b2; font-variant-numeric: tabular-nums; }
+  #gate { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+  #gate[hidden] { display: none; }
+  #gate .card { width: 420px; padding: 18px 20px; background: #2a2d32; border: 1px solid #4a4f58; border-radius: 8px; }
+  #gate h2 { font-size: 15px; color: #dcdee2; margin: 0 0 8px; }
+  #save.dirty { border-color: #e5c07b; }
+  #ghost { position: fixed; pointer-events: none; opacity: .75; image-rendering: pixelated; display: none; z-index: 5; }
+  #tileView { gap: 12px; padding: 16px; }
+  #tileView > * { max-width: 100%; }
+  #tileName { width: 180px; }
+  .split { display: flex; gap: 20px; align-items: flex-start; }
+  #big { display: block; cursor: crosshair; touch-action: none; outline: 1px solid #4a4f58; }
+  #tilePrev { display: block; width: 216px; height: 144px; image-rendering: pixelated; }
+  .cap { color: #a3a8b2; margin: 4px 0 0; }
+  #tileMsg { max-width: 600px; text-align: center; }
+</style>
+</head>
+<body class="screens">
+<aside id="side">
+  <section id="tabs">
+    <button id="tabScreens" title="T">Screens</button><button id="tabTiles" title="T">Tiles</button>
+  </section>
+  <section><h2>Screen</h2><div id="screens"></div></section>
+  <section data-only="screens">
+    <h2>Tool</h2>
+    <div class="row">
+      <button data-tool="paint" title="B">Paint</button>
+      <button data-tool="move" title="V">Move</button>
+      <button data-tool="erase" title="E (or right-drag with any tool)">Erase</button>
+      <button id="flipX" title="X">Flip X</button>
+      <button id="flipY" title="Y">Flip Y</button>
+    </div>
+  </section>
+  <section>
+    <h2>Tiles</h2>
+    <div id="tiles"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="tNew" title="A blank tile, opened in the Tiles tab">New tile</button>
+      <button id="tDup" title="A copy of the selected tile, opened in the Tiles tab">Duplicate</button>
+      <button id="tDel" title="Delete the selected tile (only once it's on no screen)">Delete</button>
+    </div>
+    <div id="apes" data-only="screens"></div>
+  </section>
+  <section>
+    <h2>Colours for this screen</h2>
+    <div class="row" id="border" style="gap:4px"><span class="lab">Border</span></div>
+    <div class="row" id="aux" style="gap:4px;margin-top:6px"><span class="lab">Aux</span></div>
+    <div class="row" style="margin-top:8px">
+      <button id="fitPair" title="Pick the border and aux colours that suit most cells on this screen">Best fit</button>
+      <label><input type="checkbox" id="check" checked> Mark colour clashes</label>
+    </div>
+    <p id="msg" class="msg" aria-live="polite" data-only="screens"></p>
+  </section>
+  <section>
+    <h2>View</h2>
+    <div class="row">
+      <label>Palette <select id="palette"></select></label>
+      <label title="G"><input type="checkbox" id="grid" checked> Grid</label>
+    </div>
+  </section>
+  <section>
+    <h2>Layout</h2>
+    <div class="row">
+      <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
+      <button id="clear" data-only="screens">Clear screen</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="save" title="Ctrl+S">Save</button><button id="reload">Reload</button><button id="folder">Folder…</button>
+    </div>
+    <p id="where" class="cap"></p>
+  </section>
+</aside>
+<main id="main" data-only="screens">
+  <div id="frame"><canvas id="view"></canvas></div>
+  <div id="info"></div>
+</main>
+<main id="tileView" data-only="tiles">
+  <div class="row">
+    <label>Name <input type="text" id="tileName" maxlength="40" spellcheck="false"></label>
+    <button id="modeMulti" title="Fat pixels: black, border, aux and one colour of its own">Multicolour</button>
+    <button id="modeHires" title="Thin pixels: black and one colour of its own">Hi-res</button>
+  </div>
+  <div class="row" id="pens" style="gap:4px"></div>
+  <div class="split">
+    <canvas id="big"></canvas>
+    <div><canvas id="tilePrev"></canvas><p class="cap">3 × 3 at screen scale</p></div>
+  </div>
+  <div class="row">
+    <button id="tFlipX" title="X">Flip X</button><button id="tFlipY" title="Y">Flip Y</button>
+    <button id="shL" title="Left arrow" aria-label="Shift left">←</button><button id="shR" title="Right arrow" aria-label="Shift right">→</button>
+    <button id="shU" title="Up arrow" aria-label="Shift up">↑</button><button id="shD" title="Down arrow" aria-label="Shift down">↓</button>
+    <button id="tClear">Clear</button>
+  </div>
+  <p id="tileMsg" class="msg" aria-live="polite"></p>
+</main>
+<canvas id="ghost"></canvas>
+<input type="file" id="jsonFile" accept=".json" hidden>
+<div id="gate" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <h2 id="gateTitle">Open the VicApe3k folder</h2>
+    <p id="gateText"></p>
+    <div class="row"><button id="gateOk" class="on"></button><button id="gateLater">Not now</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+const COLS = 20, ROWS = 24, MAX_ID = 63;
+
+// TILES-BEGIN (the starting tile set; edits live in the layout file and the autosave)
+const DEFAULT_TILES = [
+  {id:1, name:"Girder A", hires:false, px:"44444444 22222222 22000000 22220000 00222200 00002222 44444422 22222222"},
+  {id:2, name:"Girder B", hires:false, px:"44444444 22222222 00000022 00004422 00442200 44220000 22444444 22222222"},
+  {id:3, name:"Heart", hires:true, px:"02202200 22222220 22222220 22222220 02222200 00222000 00020000 00000000"},
+  {id:4, name:"Broken heart", hires:true, px:"02200220 22220222 22202222 22220222 02202220 00220200 00002000 00000000"},
+  {id:5, name:"Blue girder", hires:false, px:"33333333 66666666 66000066 66000066 66000066 66000066 66666666 33333333"},
+  {id:6, name:"Ladder", hires:false, px:"77000077 77777777 77000077 77000077 77000077 77777777 77000077 77000077"},
+  {id:7, name:"Red girder", hires:false, px:"77777777 22222222 22000022 22000022 22000022 22000022 22222222 77777777"},
+  {id:8, name:"Jumpman", hires:false, px:"00222200 00667700 66667777 66777700 00226600 66222277 77222222 00660066"},
+  {id:9, name:"Fireball", hires:false, px:"00000022 22002200 00002200 00222222 22772277 22772277 22222222 00222200"},
+  {id:10, name:"Barrel", hires:false, px:"00000000 00777700 77226677 22222277 77662277 77226622 77222277 00777700"},
+  {id:11, name:"Hammer", hires:false, px:"00110000 22222222 22222222 22222222 00110000 00110000 00110000 00110000"},
+  {id:12, name:"Barrel, side", hires:false, px:"00666600 77227722 77227722 77227722 77227722 77227722 77227722 00666600"},
+  {id:13, name:"Oil drum", hires:false, px:"77666666 33333333 77666666 77663366 77333333 77666666 33333333 77666666"},
+  {id:14, name:"Parasol", hires:false, px:"00444400 44444444 44444444 44444444 44770044 00770000 00007700 00007700"},
+  {id:15, name:"Post", hires:false, px:"33333333 00773300 00773300 00777700 00777700 00777700 00777700 00000000"},
+  {id:16, name:"Handbag", hires:false, px:"00444400 44000044 44000044 00777700 00444400 44777744 44444444 44444444"},
+  {id:17, name:"Hat", hires:false, px:"00000000 00000000 00110066 00111100 00111100 66666666 11111111 11001100"},
+  {id:18, name:"Pie", hires:false, px:"00000000 00007700 00777777 77227777 66666666 66666666 00666600 00000000"},
+  {id:19, name:"Conveyor", hires:false, px:"66666666 00777700 00222200 77000077 22000022 00777700 00222200 66666666"},
+  {id:20, name:"Pauline", hires:false, px:"00222200 22227700 00227700 22444400 00444477 44447700 77444400 00777700"},
+  {id:21, name:"Conveyor end", hires:false, px:"66666600 66222266 22223366 22223366 22332266 22332266 66222266 66666600"},
+  {id:22, name:"Box corner", hires:true, px:"00000333 00000003 00000003 00000003 00000003 30000003 30000003 33333333"},
+];
+// TILES-END
+
+// APES-BEGIN (generated by apes_from_png.py)
+const APES = [
+  {id:1, name:"Ape, side", w:4, h:3, cells:[
+    "",
+    "00000000 00000000 00000000 00000000 00000077 00000022 00002222 00002222",
+    "00000000 00000022 00000022 77222222 22222222 22222222 22222277 00222277",
+    "22220000 22220000 22770000 77777700 77000000 22777777 22227777 22777777",
+    "",
+    "00002222 00002222 00772222 00772222 00222222 77222222 22222222 22222222",
+    "00222222 00222222 00222222 00222222 22002222 22002222 22220022 22770022",
+    "77777722 77772277 22777777 22777700 22000000 22220000 22220000 22220000",
+    "00000022 00000022 00227722 77222222 77772222 77222222 00772200 00777777",
+    "22222222 22222222 22222277 22227777 22227777 22220000 00000000 00000000",
+    "77777722 77777700 77772222 77222222 22222222 00222222 00772277 00777777",
+    "22222200 22222200 22227777 00777700 00777777 00007777 22000077 77000000",
+  ]},
+  {id:2, name:"Ape, front", w:3, h:3, cells:[
+    "00000000 00000000 00000000 00000022 00007722 00007777 00772277 00222277",
+    "22222222 22222222 77222277 77777777 00000000 77777777 77777777 00000000",
+    "00000000 00000000 00000000 22000000 22770000 77770000 77227700 77222200",
+    "77222200 22222277 22222222 22220022 22222200 22222222 00222277 00002277",
+    "77777777 77777777 77777777 22222222 22222222 77222277 77222277 77222277",
+    "00222277 77222222 22222222 22002222 00222222 22222222 77222200 77220000",
+    "00772222 77222277 22222222 22222277 22222200 00222222 22772277 77777777",
+    "22777722 77777777 77777777 22777722 00000000 00000000 00000000 00000000",
+    "22227700 77222277 22222222 77222222 00222222 22222200 77227722 77777777",
+  ]},
+];
+// APES-END
+
+const COLOUR_NAMES = ["black", "white", "red", "cyan", "purple", "green", "blue", "yellow", "orange",
+  "light orange", "light red", "light cyan", "light purple", "light green", "light blue", "light yellow"];
+// The VIC-20 palettes that ship with VICE 3.10.
+const PALETTES = {
+  "Mike (PAL)": "000000 FFFFFF B61F21 4DF0FF B43FFF 44E237 1A34FF DCD71B CA5400 E9B072 E79293 9AF7FD E09FFF 8FE493 8290FF E5DE85",
+  "PALette 6561-101": "000000 FFFFFF 972A2E 64E3DE AD3CBF 5CDC54 4032B9 D7E745 BA6A24 E1B996 DAA3A5 B6F6F3 DEA6E8 B2F3AF A69EE2 F4FCAB",
+  "Colodore (PAL)": "000000 FFFFFF 6D2327 A0FEF8 8E3C97 7EDA75 252390 FFFF86 A4643B FFC8A1 F2A7AB DBFFFF FFB4FF D7FFCE 9D9AFF FFFFC9",
+  "Mike (NTSC)": "000000 FFFFFF F91137 35F9F6 FF3CC6 3CEDA9 0F57F7 FEE963 FB6244 FBBFDE F3ACE5 A8EADD E6B8F7 ABDDA4 6AB3E7 F7DAA5",
+};
+const toRGB = s => s.split(" ").map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
+
+const $ = id => document.getElementById(id);
+const parsePx = s => Uint8Array.from(s.replace(/ /g, ""), c => parseInt(c, 16));
+const pxString = a => Array.from({ length: 8 }, (_, y) => Array.from(a.slice(y * 8, y * 8 + 8), v => v.toString(16)).join("")).join(" ");
+const FLIPX = 64, FLIPY = 128, IDMASK = 63;   // cell byte: id | flips, 0 = empty
+const EMPTY = new Uint8Array(64);
+
+// ---------- tiles ----------
+const apeDef = {};
+for (const a of APES) apeDef[a.id] = { ...a, px: a.cells.map(c => c ? parsePx(c) : null) };
+const isHires = px => { for (let i = 0; i < 64; i += 2) if (px[i] !== px[i + 1]) return true; return false; };
+const pxCache = new Map();
+function getPx(id) {
+  const t = state.tiles[id]; if (!t) return EMPTY;
+  let p = pxCache.get(t.px); if (!p) pxCache.set(t.px, p = parsePx(t.px));
+  return p;
+}
+const tileIds = () => Object.keys(state.tiles).map(Number).sort((a, b) => a - b);
+
+// Can the VIC show this character? Background is black; a multicolour cell gets
+// border + aux + one colour-RAM colour (0-7), a hi-res cell gets one colour-RAM colour.
+function showable(px, hires, border, aux) {
+  const s = new Set(px); s.delete(0);
+  if (!hires) { s.delete(border); s.delete(aux); }
+  return s.size === 0 || (s.size === 1 && [...s][0] < 8);
+}
+const tileShowable = (id, border, aux) => showable(getPx(id), state.tiles[id].hires, border, aux);
+
+// ---------- state ----------
+const newScreen = () => ({ border: 2, aux: 7, cells: new Array(COLS * ROWS).fill(0), apes: [] });
+const defaultTiles = () => Object.fromEntries(DEFAULT_TILES.map(t => [t.id, { name: t.name, hires: t.hires, px: t.px }]));
+let state = { tiles: defaultTiles(), screens: [0, 1, 2, 3].map(newScreen) };
+let cur = 0, undoStack = [], redoStack = [], tab = "screens";
+let tool = "paint", brush = { id: 1, ape: 0, flip: 0 }, pen = 2;
+let palRGB = toRGB(PALETTES["Mike (PAL)"]), hover = null, pixHover = null, action = null, note = "";
+const scr = () => state.screens[cur];
+const snap = () => JSON.stringify(state);
+
+// Record a change as one undo step, or none if nothing changed.
+function commit(before) {
+  if (snap() === before) return;
+  undoStack.push({ s: before, cur }); if (undoStack.length > 300) undoStack.shift();
+  redoStack = []; setDirty(true); persist();
+}
+function change(fn) { if (action) return; const b = snap(); fn(); commit(b); redraw(); }
+function timeTravel(from, to) {
+  if (!from.length || action) return;
+  const e = from.pop(); to.push({ s: snap(), cur: e.cur });
+  state = JSON.parse(e.s); cur = e.cur; note = ""; setDirty(true); persist(); redraw();
+}
+function persist() {
+  try { localStorage.setItem("vicape3k", serialise()); } catch (e) { say("Autosave failed: " + e.message); }
+}
+
+function serialise() {
+  const tiles = tileIds().map(id => `    "${id}": ${JSON.stringify(state.tiles[id])}`).join(",\n");
+  const body = state.screens.map(s => {
+    const rows = [];
+    for (let y = 0; y < ROWS; y++) rows.push("      " + JSON.stringify(s.cells.slice(y * COLS, y * COLS + COLS)));
+    return `    {"border": ${s.border}, "aux": ${s.aux}, "apes": ${JSON.stringify(s.apes)}, "cells": [\n${rows.join(",\n")}\n    ]}`;
+  }).join(",\n");
+  return `{\n  "format": "vicape3k-2", "cols": ${COLS}, "rows": ${ROWS},\n` +
+    `  "cell": "tile id, +64 flip X, +128 flip Y, 0 empty; apes: x,y = top-left cell, f = 64/128 flips",\n` +
+    `  "px": "8 rows of 8 VIC colours, one hex digit each; multicolour tiles repeat each fat pixel",\n` +
+    `  "tiles": {\n${tiles}\n  },\n  "screens": [\n${body}\n  ]\n}\n`;
+}
+function deserialise(text) {
+  const d = JSON.parse(text);
+  if (d.format !== "vicape3k-1" && d.format !== "vicape3k-2") throw new Error("not a VicApe3k layout file");
+  if (!Array.isArray(d.screens) || d.screens.length !== 4) throw new Error("expected four screens");
+  if (d.rows === ROWS && Number.isInteger(d.cols) && d.cols > 0 && d.cols < COLS) {
+    // narrower layout from an earlier version: centre it, blank columns either side
+    const pad = (COLS - d.cols) >> 1;
+    for (const s of d.screens) {
+      const old = s.cells.flat();
+      if (old.length !== d.cols * ROWS) throw new Error("wrong number of cells");
+      s.cells = new Array(COLS * ROWS).fill(0);
+      old.forEach((v, i) => { s.cells[(i / d.cols | 0) * COLS + pad + i % d.cols] = v; });
+      for (const a of s.apes) if (Number.isInteger(a.x)) a.x += pad;
+    }
+    d.cols = COLS;
+  }
+  if (d.cols !== COLS || d.rows !== ROWS) throw new Error(`layout is ${d.cols}x${d.rows}, editor is ${COLS}x${ROWS}`);
+  const int = (v, lo, hi) => { if (!Number.isInteger(v) || v < lo || v > hi) throw new Error("bad value " + v); return v; };
+  const art = v => { if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v.replace(/ /g, ""))) throw new Error("bad tile art"); return pxString(parsePx(v)); };
+  const tiles = {};
+  if (d.format === "vicape3k-1") {   // tiles were built in; spare slots 40-43 carried optional art
+    Object.assign(tiles, defaultTiles());
+    for (const id of [40, 41, 42, 43]) {
+      const used = d.screens.some(s => s.cells.flat().some(c => (c & IDMASK) === id)), v = d.spares && d.spares[id];
+      if (v || used) { const px = v ? art(v) : pxString(EMPTY); tiles[id] = { name: "Spare " + (id - 39), hires: isHires(parsePx(px)), px }; }
+    }
+  } else {
+    for (const [k, t] of Object.entries(d.tiles || {})) {
+      const id = int(+k, 1, MAX_ID);
+      if (typeof t.name !== "string" || typeof t.hires !== "boolean") throw new Error("bad tile " + k);
+      tiles[id] = { name: t.name.slice(0, 40) || "Tile " + id, hires: t.hires, px: art(t.px) };
+    }
+    if (!Object.keys(tiles).length) throw new Error("no tiles");
+  }
+  const screens = d.screens.map(s => {
+    const cells = s.cells.flat();
+    if (cells.length !== COLS * ROWS) throw new Error("wrong number of cells");
+    for (const c of cells) if (int(c, 0, 255) && !tiles[c & IDMASK]) throw new Error("unknown tile " + (c & IDMASK));
+    const apes = s.apes.map(a => {
+      const def = apeDef[a.id]; if (!def) throw new Error("unknown ape " + a.id);
+      return { id: a.id, x: int(a.x, 0, COLS - def.w), y: int(a.y, 0, ROWS - def.h), f: int(a.f, 0, 192) & 192 };
+    });
+    return { border: int(s.border, 0, 7), aux: int(s.aux, 0, 15), cells, apes };
+  });
+  return { tiles, screens };
+}
+
+// ---------- placing ----------
+// Non-empty cells of an ape as {x, y, px, f}.
+function apeCells(a) {
+  const d = apeDef[a.id], out = [];
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    const px = d.px[(a.f & FLIPY ? d.h - 1 - y : y) * d.w + (a.f & FLIPX ? d.w - 1 - x : x)];
+    if (px) out.push({ x: a.x + x, y: a.y + y, px, f: a.f });
+  }
+  return out;
+}
+const apeAt = (s, x, y) => s.apes.find(a => apeCells(a).some(c => c.x === x && c.y === y));
+const inside = p => !!p && p.x >= 0 && p.y >= 0 && p.x < COLS && p.y < ROWS;
+const inTile = p => !!p && p.x >= 0 && p.y >= 0 && p.x < 8 && p.y < 8;
+const same = (a, b) => (a && a.x) === (b && b.x) && (a && a.y) === (b && b.y);
+function putTile(s, x, y, v) {
+  if (apeAt(s, x, y)) return false;
+  s.cells[y * COLS + x] = v; return true;
+}
+function putApe(s, a) {   // takes over its cells: tiles and apes underneath go
+  const mine = apeCells(a);
+  s.apes = s.apes.filter(o => !apeCells(o).some(c => mine.some(m => m.x === c.x && m.y === c.y)));
+  for (const c of mine) s.cells[c.y * COLS + c.x] = 0;
+  s.apes.push(a);
+}
+function eraseAt(s, x, y) {
+  const a = apeAt(s, x, y);
+  if (a) s.apes.splice(s.apes.indexOf(a), 1); else s.cells[y * COLS + x] = 0;
+}
+function apeSpot(id, f, p, gx, gy) {
+  const d = apeDef[id];
+  return { id, f, x: Math.max(0, Math.min(COLS - d.w, p.x - gx)), y: Math.max(0, Math.min(ROWS - d.h, p.y - gy)) };
+}
+function line(a, b, fn) {
+  const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+  for (let i = 0; i <= n; i++) fn(Math.round(a.x + (b.x - a.x) * (n ? i / n : 0)), Math.round(a.y + (b.y - a.y) * (n ? i / n : 0)));
+}
+
+// ---------- drawing ----------
+// Screens are composed at VIC hi-res (8x8 per cell) and stretched 3:2.
+function blit(img, ox, oy, px, f) {
+  const w = img.width;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const c = palRGB[px[(f & FLIPY ? 7 - y : y) * 8 + (f & FLIPX ? 7 - x : x)]], o = ((oy + y) * w + ox + x) * 4;
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+}
+function compose(s) {
+  const cv = document.createElement("canvas"); cv.width = COLS * 8; cv.height = ROWS * 8;
+  const g = cv.getContext("2d"), img = g.createImageData(cv.width, cv.height);
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
+  s.cells.forEach((v, i) => { if (v) blit(img, i % COLS * 8, (i / COLS | 0) * 8, getPx(v & IDMASK), v); });
+  for (const a of s.apes) for (const c of apeCells(a)) blit(img, c.x * 8, c.y * 8, c.px, c.f);
+  g.putImageData(img, 0, 0);
+  return cv;
+}
+// Cells the VIC can't show with the given border/aux, as {x, y, name}.
+function clashes(s, border = s.border, aux = s.aux) {
+  const out = [];
+  s.cells.forEach((v, i) => {
+    const id = v & IDMASK;
+    if (v && !tileShowable(id, border, aux)) out.push({ x: i % COLS, y: i / COLS | 0, name: state.tiles[id].name });
+  });
+  for (const a of s.apes) for (const c of apeCells(a)) if (!showable(c.px, false, border, aux)) out.push({ x: c.x, y: c.y, name: apeDef[a.id].name });
+  return out;
+}
+const css = i => `rgb(${palRGB[i].join()})`;
+const inkFor = i => palRGB[i][0] * .3 + palRGB[i][1] * .59 + palRGB[i][2] * .11 > 128 ? "#000" : "#fff";
+
+// The screen as it would be if the drag in progress were dropped now.
+function preview() {
+  if (action && action.kind === "drag" && inside(hover)) {
+    const s = JSON.parse(JSON.stringify(scr())); dropInto(s, hover); return s;
+  }
+  return scr();
+}
+function drawView() {
+  const cv = $("view"), box = $("main"), s = preview();
+  const aw = box.clientWidth - 16, ah = box.clientHeight - 28 - 16, dpr = window.devicePixelRatio || 1;
+  const bw = Math.round(Math.max(96, Math.min(aw, ah)) * 0.06), W0 = COLS * 24, H0 = ROWS * 16;
+  const fit = Math.max(0.25, Math.min((aw - 2 * bw) / W0, (ah - 2 * bw) / H0));   // CSS px per unit
+  // k: device pixels per half raster line; a hi-res pixel is 3k x 2k
+  const k = Math.max(1, Math.floor(fit * dpr + 0.25)), tw = 24 * k, th = 16 * k;
+  if (cv.width !== W0 * k || cv.height !== H0 * k) { cv.width = W0 * k; cv.height = H0 * k; }
+  const sc = Math.min(fit, k / dpr);   // 1:1 with device pixels when it fits
+  cv.style.width = W0 * sc + "px"; cv.style.height = H0 * sc + "px";
+  $("frame").style.padding = bw + "px"; $("frame").style.background = css(s.border);
+  const g = cv.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.drawImage(compose(s), 0, 0, cv.width, cv.height);
+  if ($("grid").checked) {
+    g.fillStyle = "rgba(255,255,255,.16)";
+    for (let x = 1; x < COLS; x++) g.fillRect(x * tw, 0, 1, cv.height);
+    for (let y = 1; y < ROWS; y++) g.fillRect(0, y * th, cv.width, 1);
+  }
+  if ($("check").checked) for (const c of clashes(s)) {
+    const r = (c.x + 1) * tw, t = c.y * th;
+    g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = k;
+    g.beginPath(); g.moveTo(r, t); g.lineTo(r, t + 7 * k); g.lineTo(r - 8 * k, t); g.closePath(); g.fill(); g.stroke();
+  }
+  if (inside(hover)) {
+    let r = { x: hover.x, y: hover.y, w: 1, h: 1 };
+    const ape = tool === "paint" && !action ? (brush.ape && apeSpot(brush.ape, brush.flip, hover, 1, 1)) : apeAt(s, hover.x, hover.y);
+    if (ape) r = { x: ape.x, y: ape.y, w: apeDef[ape.id].w, h: apeDef[ape.id].h };
+    g.strokeStyle = tool === "erase" ? "#ff8080" : "#fff"; g.lineWidth = k;
+    g.strokeRect(r.x * tw + k / 2, r.y * th + k / 2, r.w * tw - k, r.h * th - k);
+  }
+}
+function drawInfo() {
+  const s = scr(), chars = new Set(s.cells.filter(v => v));
+  for (const a of s.apes) for (const c of apeCells(a)) chars.add(c.px.join("") + c.f);
+  $("info").textContent = (inside(hover) ? `x ${hover.x}  y ${hover.y}   |   ` : "") +
+    `${chars.size} different tiles on this screen, counting flips and ape parts`;
+}
+function drawTileCanvas(cv, b) {
+  const a = b.ape && apeDef[b.ape], w = a ? a.w : 1, h = a ? a.h : 1;
+  cv.width = w * 24; cv.height = h * 16;
+  const src = document.createElement("canvas"); src.width = w * 8; src.height = h * 8;
+  const sg = src.getContext("2d"), img = sg.createImageData(src.width, src.height);
+  if (a) for (const c of apeCells({ id: b.ape, x: 0, y: 0, f: b.flip })) blit(img, c.x * 8, c.y * 8, c.px, c.f);
+  else blit(img, 0, 0, getPx(b.id), b.flip);
+  sg.putImageData(img, 0, 0);
+  const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, cv.width, cv.height);
+}
+
+// The pixel editor: one hi-res pixel is 3a x 2a CSS pixels.
+function drawTileEditor() {
+  const t = state.tiles[brush.id], px = getPx(brush.id), cv = $("big"), box = $("tileView");
+  const a = Math.max(6, Math.min(36, Math.floor(Math.min((box.clientWidth - 280) / 24, (box.clientHeight - 260) / 16))));
+  const dpr = window.devicePixelRatio || 1, bw = Math.round(24 * a * dpr), bh = Math.round(16 * a * dpr);
+  cv.style.width = 24 * a + "px"; cv.style.height = 16 * a + "px";
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  const g = cv.getContext("2d"), X = x => Math.round(x * bw / 8), Y = y => Math.round(y * bh / 8);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    g.fillStyle = css(px[y * 8 + x]); g.fillRect(X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y));
+  }
+  const step = t.hires ? 1 : 2, lw = Math.max(1, Math.round(dpr));
+  g.fillStyle = "rgba(255,255,255,.22)";
+  for (let x = step; x < 8; x += step) g.fillRect(X(x), 0, lw, bh);
+  for (let y = 1; y < 8; y++) g.fillRect(0, Y(y), bw, lw);
+  if (inTile(pixHover)) {
+    const x = t.hires ? pixHover.x : pixHover.x & 6;
+    g.strokeStyle = "#fff"; g.lineWidth = 2 * lw;
+    g.strokeRect(X(x) + lw, Y(pixHover.y) + lw, X(x + step) - X(x) - 2 * lw, Y(pixHover.y + 1) - Y(pixHover.y) - 2 * lw);
+  }
+  const pv = $("tilePrev"), src = document.createElement("canvas"); src.width = src.height = 24;
+  const sg = src.getContext("2d"), img = sg.createImageData(24, 24);
+  for (let i = 0; i < 9; i++) blit(img, i % 3 * 8, (i / 3 | 0) * 8, px, 0);
+  sg.putImageData(img, 0, 0);
+  pv.width = 216; pv.height = 144;
+  const pg = pv.getContext("2d"); pg.imageSmoothingEnabled = false; pg.drawImage(src, 0, 0, 216, 144);
+  drawTileStatus();
+}
+function drawTileStatus() {
+  const t = state.tiles[brush.id], s = scr(), name = c => COLOUR_NAMES[c];
+  const used = [...new Set(getPx(brush.id))].filter(c => c).sort((a, b) => a - b);
+  const own = used.filter(c => t.hires || (c !== s.border && c !== s.aux));
+  let m;
+  if (!used.length) m = "Empty.";
+  else if (t.hires) m = own.length === 1 && own[0] < 8 ? `Hi-res in ${name(own[0])}.`
+    : `A hi-res tile gets one colour from the first eight; this one uses ${used.map(name).join(", ")}.`;
+  else {
+    const free = used.filter(c => !own.includes(c)).map(c => `${name(c)} (${c === s.border ? "border" : "aux"})`);
+    m = own.length > 1 || (own[0] >= 8)
+      ? `With screen ${cur + 1}'s border ${name(s.border)} and aux ${name(s.aux)}, this also needs ${own.map(name).join(" and ")}. A cell gets only one colour of its own, from the first eight.`
+      : `On screen ${cur + 1}: ${[...free, ...own.map(c => name(c) + " (its own colour)")].join(", ")}.`;
+  }
+  $("tileMsg").textContent = note || m;
+}
+
+function say(t) { note = t; $("msg").textContent = t; $("tileMsg").textContent = t; }
+let listSig = "";
+function buildTileList() {
+  const sig = tileIds().join();
+  if (sig === listSig) return;
+  listSig = sig; $("tiles").replaceChildren();
+  for (const id of tileIds()) addTile($("tiles"), { id, ape: 0, flip: 0 });
+}
+function redraw() {
+  if (!brush.ape && !state.tiles[brush.id] || tab === "tiles" && brush.ape) brush = { id: tileIds()[0], ape: 0, flip: 0 };
+  buildTileList();
+  const s = scr(), t = state.tiles[brush.id];
+  document.body.className = tab;
+  $("tabScreens").classList.toggle("on", tab === "screens"); $("tabTiles").classList.toggle("on", tab === "tiles");
+  if (tab === "screens") { drawView(); drawInfo(); } else {
+    drawTileEditor();
+    if (document.activeElement !== $("tileName")) $("tileName").value = t.name;
+    $("modeMulti").classList.toggle("on", !t.hires); $("modeHires").classList.toggle("on", t.hires);
+    for (const b of $("pens").querySelectorAll(".sw")) {
+      const c = +b.dataset.c;
+      b.style.background = css(c); b.style.color = inkFor(c); b.classList.toggle("on", c === pen);
+      b.textContent = c === s.border ? "B" : c === s.aux ? "A" : "";
+    }
+  }
+  $("tDup").disabled = !!brush.ape; $("tDel").disabled = !!brush.ape || tileIds().length < 2;
+  state.screens.forEach((t, i) => {
+    const b = $("screens").children[i], cv = b.firstChild, g = cv.getContext("2d");
+    b.classList.toggle("on", i === cur); b.setAttribute("aria-pressed", i === cur);
+    cv.width = COLS * 8 + 16; cv.height = ROWS * 16 / 3 + 16; g.fillStyle = css(t.border); g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(compose(t), 8, 8, COLS * 8, ROWS * 16 / 3);   // hi-res pixel 1 x 2/3
+  });
+  for (const el of [...$("tiles").children, ...$("apes").children]) {
+    const b = el.brush, on = b.ape ? b.ape === brush.ape : !brush.ape && b.id === brush.id;
+    drawTileCanvas(el.firstChild, { ...b, flip: on && tab === "screens" ? brush.flip : 0 });
+    el.classList.toggle("on", on); el.setAttribute("aria-pressed", on);
+    const bad = b.ape ? apeDef[b.ape].px.some(p => p && !showable(p, false, s.border, s.aux)) : !tileShowable(b.id, s.border, s.aux);
+    el.classList.toggle("bad", bad && $("check").checked);
+    el.title = (b.ape ? apeDef[b.ape].name : state.tiles[b.id].name) + (bad ? " (needs a different border/aux)" : "");
+  }
+  for (const b of document.querySelectorAll("[data-tool]")) { b.classList.toggle("on", b.dataset.tool === tool); b.setAttribute("aria-pressed", b.dataset.tool === tool); }
+  $("flipX").classList.toggle("on", !!(brush.flip & FLIPX)); $("flipY").classList.toggle("on", !!(brush.flip & FLIPY));
+  for (const which of ["border", "aux"]) for (const b of $(which).querySelectorAll(".sw")) {
+    const on = +b.dataset.c === s[which];
+    b.style.background = css(+b.dataset.c); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  }
+  $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
+  if (note) return;
+  const bad = clashes(s), names = [...new Set(bad.map(c => c.name))];
+  $("msg").textContent = bad.length ? `${bad.length} ${bad.length === 1 ? "cell needs" : "cells need"} colours beyond black, border, aux and one of their own: ${names.join("; ")}.` : "";
+}
+
+// ---------- mouse ----------
+function cellAt(e) {
+  const r = $("view").getBoundingClientRect();
+  return { x: Math.floor((e.clientX - r.left) / r.width * COLS), y: Math.floor((e.clientY - r.top) / r.height * ROWS) };
+}
+function pixAt(e) {
+  const r = $("big").getBoundingClientRect();
+  return { x: Math.floor((e.clientX - r.left) / r.width * 8), y: Math.floor((e.clientY - r.top) / r.height * 8) };
+}
+function dropInto(s, p) {
+  const b = action.brush;
+  if (b.ape) { putApe(s, apeSpot(b.ape, b.flip, p, action.gx, action.gy)); return true; }
+  return putTile(s, p.x, p.y, b.id | b.flip);
+}
+function startDrag(b, gx, gy, before, e) {
+  action = { kind: "drag", brush: b, gx, gy, before };
+  drawTileCanvas($("ghost"), b); moveGhost(e);
+}
+function moveGhost(e) {
+  const gh = $("ghost"), r = $("view").getBoundingClientRect(), sc = r.width / (COLS * 24);
+  const show = action && action.kind === "drag" && !inside(hover);
+  gh.style.display = show ? "block" : "none";
+  if (!show) return;
+  gh.style.width = gh.width * sc + "px"; gh.style.height = gh.height * sc + "px";
+  gh.style.left = e.clientX - (action.gx + .5) * 24 * sc + "px"; gh.style.top = e.clientY - (action.gy + .5) * 16 * sc + "px";
+}
+function stroke(p) {
+  const s = scr();
+  line(action.last || p, p, (x, y) => {
+    if (!inside({ x, y })) return;
+    if (action.kind === "erase") eraseAt(s, x, y); else putTile(s, x, y, brush.id | brush.flip);
+  });
+  action.last = p;
+}
+function pixStroke(p) {
+  const t = state.tiles[brush.id], a = Array.from(getPx(brush.id));
+  line(action.last || p, p, (x, y) => {
+    if (!inTile({ x, y })) return;
+    if (t.hires) a[y * 8 + x] = action.colour; else a[y * 8 + (x & 6)] = a[y * 8 + (x & 6) + 1] = action.colour;
+  });
+  action.last = p; t.px = pxString(a);
+}
+function cancel() {
+  if (!action) return;
+  state = JSON.parse(action.before); action = null; $("ghost").style.display = "none"; redraw();
+}
+function viewDown(e) {
+  if (action || (e.button !== 0 && e.button !== 2)) return;
+  e.preventDefault(); note = "";
+  const p = hover = cellAt(e), s = scr(), before = snap();
+  if (!inside(p)) return;
+  if (e.button === 2 || tool === "erase") { action = { kind: "erase", before }; stroke(p); return redraw(); }
+  const a = apeAt(s, p.x, p.y), v = s.cells[p.y * COLS + p.x];
+  if (e.altKey) {   // pick up what's under the cursor as the brush
+    if (a) brush = { id: 0, ape: a.id, flip: a.f }; else if (v) brush = { id: v & IDMASK, ape: 0, flip: v & 192 };
+    tool = "paint"; return redraw();
+  }
+  if (tool === "move") {
+    if (!a && !v) return;
+    eraseAt(s, p.x, p.y);
+    if (a) startDrag({ id: 0, ape: a.id, flip: a.f }, p.x - a.x, p.y - a.y, before, e);
+    else startDrag({ id: v & IDMASK, ape: 0, flip: v & 192 }, 0, 0, before, e);
+  } else if (brush.ape) startDrag({ ...brush }, 1, 1, before, e);
+  else { action = { kind: "paint", before }; stroke(p); }
+  redraw();
+}
+function bigDown(e) {
+  if (action || (e.button !== 0 && e.button !== 2)) return;
+  e.preventDefault(); note = "";
+  const p = pixHover = pixAt(e);
+  if (!inTile(p)) return;
+  if (e.altKey) { pen = getPx(brush.id)[p.y * 8 + p.x]; return redraw(); }
+  action = { kind: "pix", before: snap(), colour: e.button === 2 ? 0 : pen };
+  pixStroke(p); redraw();
+}
+function pointerMove(e) {
+  if (tab === "tiles") {
+    const p = pixAt(e), was = pixHover;
+    pixHover = action || (e.target === $("big") && inTile(p)) ? p : null;
+    if (action && action.kind === "pix" && !same(p, action.last)) { pixStroke(p); return drawTileEditor(); }
+    if (!same(was, pixHover)) drawTileEditor();
+    return;
+  }
+  const p = cellAt(e), was = hover;
+  hover = action || (e.target === $("view") && inside(p)) ? p : null;
+  if (action && action.kind !== "drag" && !same(p, action.last)) stroke(p);
+  moveGhost(e);
+  if (!same(was, hover)) { drawView(); drawInfo(); }
+}
+function pointerUp() {
+  if (!action) return;
+  const a = action;
+  // Dropped off the screen, or a tile onto an ape: a moved piece goes back where it was.
+  if (a.kind === "drag" && (!inside(hover) || !dropInto(scr(), hover))) return cancel();
+  action = null; $("ghost").style.display = "none"; commit(a.before); redraw();
+}
+
+// ---------- commands ----------
+function setTab(t) { if (action || t === tab) return; tab = t; hover = pixHover = null; note = ""; redraw(); }
+function setTool(t) { if (action) return; tool = t; redraw(); }
+function flip(bit) {
+  if (action && action.kind === "drag") {   // flip the piece in hand, keeping hold of the same part
+    const b = action.brush, d = b.ape && apeDef[b.ape];
+    b.flip ^= bit;
+    if (d && bit === FLIPX) action.gx = d.w - 1 - action.gx;
+    if (d && bit === FLIPY) action.gy = d.h - 1 - action.gy;
+    drawTileCanvas($("ghost"), b);
+  } else if (!action) brush.flip ^= bit;
+  redraw();
+}
+function showScreen(i) { if (action) return; cur = i; note = ""; redraw(); }
+function bestFit() {
+  const s = scr();
+  let best = [clashes(s).length, s.border, s.aux];   // keep the current pair unless another is better
+  for (let b = 0; b < 8; b++) for (let a = 0; a < 16; a++) {
+    const n = clashes(s, b, a).length; if (n < best[0]) best = [n, b, a];
+  }
+  note = ""; change(() => { s.border = best[1]; s.aux = best[2]; });
+}
+// Change the pixels of the tile being edited.
+function editTile(fn) {
+  note = "";
+  change(() => { const t = state.tiles[brush.id], a = Array.from(getPx(brush.id)); fn(a, t); t.px = pxString(a); });
+}
+const flipTile = bit => editTile(a => {
+  const b = a.slice();
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) a[y * 8 + x] = b[(bit === FLIPY ? 7 - y : y) * 8 + (bit === FLIPX ? 7 - x : x)];
+});
+const shiftTile = (dx, dy) => editTile((a, t) => {
+  const b = a.slice(), sx = dx * (t.hires ? 1 : 2);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) a[y * 8 + x] = b[(y - dy + 8) % 8 * 8 + (x - sx + 8) % 8];
+});
+// Going to multicolour pairs up the pixels: a pair takes its left pixel, or its right if the left is black.
+const setMode = hires => editTile((a, t) => {
+  if (!hires) for (let i = 0; i < 64; i += 2) a[i] = a[i + 1] = a[i] || a[i + 1];
+  t.hires = hires;
+});
+function newTile(copy) {
+  const id = Array.from({ length: MAX_ID }, (_, i) => i + 1).find(i => !state.tiles[i]);
+  if (!id) return say(`All ${MAX_ID} tile ids are in use.`);
+  const from = state.tiles[brush.id];
+  if (copy && (brush.ape || !from)) return;
+  note = "";
+  change(() => {
+    state.tiles[id] = copy ? { ...from, name: (from.name + " copy").slice(0, 40) } : { name: "Tile " + id, hires: false, px: pxString(EMPTY) };
+    brush = { id, ape: 0, flip: 0 };
+  });
+  setTab("tiles");   // a new tile wants drawing
+}
+function deleteTile() {
+  const id = brush.id, ids = tileIds();
+  if (brush.ape) return;
+  const on = state.screens.map((s, i) => s.cells.some(v => v && (v & IDMASK) === id) ? i + 1 : 0).filter(n => n);
+  if (on.length) return say(`${state.tiles[id].name} is on screen ${on.join(", ")}. Erase it there first.`);
+  if (ids.length < 2) return;
+  const next = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
+  note = ""; change(() => { delete state.tiles[id]; brush = { id: next, ape: 0, flip: 0 }; });
+}
+function renameTile() {
+  const t = state.tiles[brush.id], v = $("tileName").value.trim().slice(0, 40);
+  if (v && v !== t.name) change(() => { t.name = v; }); else $("tileName").value = t.name;
+}
+// ---------- the project folder ----------
+// As in the Nebula Skip / Quake editors: the folder handle is kept in IndexedDB and
+// reopened on start; when the browser has dropped the permission, one click asks again.
+// The layout is DOC_NAME next to editor.html, overwritten on every save.
+const DOC_NAME = "screens.json", HANDLE_DB = "vicape3k-editor", HANDLE_KEY = "project";
+const hasFolders = !!window.showDirectoryPicker;
+let dirHandle = null, saving = false, dirty = false;
+try { dirty = localStorage.getItem("vicape3k-dirty") === "1"; } catch (_) {}
+
+function setDirty(v) {
+  dirty = v;
+  try { localStorage.setItem("vicape3k-dirty", v ? "1" : "0"); } catch (_) {}
+  $("save").classList.toggle("dirty", v); $("save").textContent = v ? "Save •" : "Save";
+  $("save").title = (v ? "Unsaved changes. " : "") + "Ctrl+S";
+  $("where").textContent = !hasFolders ? "This browser can't open folders: Save downloads a copy, Load file… reads one."
+    : dirHandle ? `${dirHandle.name}/${DOC_NAME}${v ? ", unsaved changes" : ""}` : "No folder open: changes are kept in this browser only.";
+}
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const r = window.indexedDB.open(HANDLE_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("handles");
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => {
+      const db = r.result, tx = db.transaction("handles", mode), q = fn(tx.objectStore("handles"));
+      tx.oncomplete = () => { db.close(); resolve(q.result); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+async function storedHandle() {
+  try { return window.indexedDB ? (await idb("readonly", s => s.get(HANDLE_KEY))) || null : null; } catch (_) { return null; }
+}
+async function permitted(h, ask) {
+  if (!h.queryPermission) return true;
+  const o = { mode: "readwrite" };
+  if (await h.queryPermission(o) === "granted") return true;
+  return ask && await h.requestPermission(o) === "granted";
+}
+// Use folder h. Loads DOC_NAME unless the last session left unsaved changes that
+// differ from it (they stay, marked unsaved); force reloads the file regardless.
+async function bindFolder(h, force) {
+  try { await h.getFileHandle("editor.html"); }
+  catch (_) { throw new Error(`${h.name} isn't the VicApe3k folder: it has no editor.html.`); }
+  dirHandle = h;
+  if (window.indexedDB) await idb("readwrite", s => s.put(h, HANDLE_KEY));
+  let text = null;
+  try { text = await (await (await h.getFileHandle(DOC_NAME)).getFile()).text(); }
+  catch (e) { if (e.name !== "NotFoundError") throw e; }
+  note = "";
+  if (text === null) { setDirty(true); return say(`There's no ${DOC_NAME} in ${h.name} yet. Save creates it.`); }
+  const st = deserialise(text);
+  if (!force && dirty && JSON.stringify(st) !== snap()) {
+    setDirty(true); return say(`Kept the unsaved changes from last time. Save writes them to ${DOC_NAME}; Reload goes back to the file.`);
+  }
+  if (action) cancel();
+  change(() => { state = st; });
+  setDirty(false); redraw();
+}
+async function pickFolder() {
+  try { await bindFolder(await window.showDirectoryPicker({ id: "vicape3k", mode: "readwrite" }), true); $("gate").hidden = true; }
+  catch (e) { if (e.name !== "AbortError") say(e.message); }
+}
+function showGate(h) {
+  $("gateText").textContent = h
+    ? `The browser needs permission to read and write ${h.name} again. The layout is ${DOC_NAME} there, next to editor.html.`
+    : `Choose the folder that holds editor.html. The layout is saved to ${DOC_NAME} there, overwritten on each save and loaded when the editor opens.`;
+  $("gateOk").textContent = h ? `Allow ${h.name}` : "Open folder…";
+  $("gateOk").onclick = async () => {
+    $("gateOk").disabled = true;
+    try {
+      if (!h) return await pickFolder();
+      if (!await permitted(h, true)) return say(`No permission for ${h.name}.`);
+      await bindFolder(h, false); $("gate").hidden = true;
+    } catch (e) { say(e.message); if (h) await pickFolder(); }
+    finally { $("gateOk").disabled = false; }
+  };
+  $("gate").hidden = false; $("gateOk").focus();
+}
+async function openFolderOnStart() {
+  setDirty(dirty);
+  if (!hasFolders) return;
+  const h = await storedHandle();
+  if (h && await permitted(h, false)) {
+    try { return await bindFolder(h, false); } catch (e) { say(e.message); }
+  }
+  showGate(h);
+}
+async function saveNow() {
+  if (!hasFolders) return download();
+  if (saving) return;
+  if (!dirHandle) return showGate(await storedHandle());
+  saving = true;
+  try {
+    if (!await permitted(dirHandle, true)) throw new Error(`no permission to write to ${dirHandle.name}`);
+    const text = serialise(), w = await (await dirHandle.getFileHandle(DOC_NAME, { create: true })).createWritable();
+    await w.write(text); await w.close();
+    setDirty(serialise() !== text);   // edits made while it was writing stay unsaved
+    say(`Saved ${DOC_NAME}.`);
+  } catch (e) { say("Save failed: " + e.message); }
+  finally { saving = false; }
+}
+async function reloadNow() {
+  if (!hasFolders) return $("jsonFile").click();
+  if (!dirHandle) return showGate(await storedHandle());
+  try {
+    if (!await permitted(dirHandle, true)) throw new Error(`no permission for ${dirHandle.name}`);
+    await bindFolder(dirHandle, true);
+  } catch (e) { say("Reload failed: " + e.message); }
+}
+function download() {
+  const a = document.createElement("a"), url = URL.createObjectURL(new Blob([serialise()], { type: "application/json" }));
+  a.href = url; a.download = DOC_NAME; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setDirty(false);
+}
+async function loadFile(file) {
+  try {
+    const st = deserialise(await file.text());
+    note = ""; change(() => { state = st; }); setDirty(false);
+  } catch (e) { say("Couldn't load that layout: " + e.message); }
+}
+
+// ---------- setup ----------
+function addTile(parent, b) {
+  const el = document.createElement("button"), cv = document.createElement("canvas");
+  el.className = "tile"; el.brush = b; el.append(cv);
+  if (b.ape) { cv.style.width = apeDef[b.ape].w * 36 + "px"; cv.style.height = apeDef[b.ape].h * 24 + "px"; }
+  const pick = () => {
+    if (b.ape ? b.ape !== brush.ape : brush.ape || b.id !== brush.id) brush = { ...b };
+    if (tab === "screens") tool = "paint";
+    note = "";
+  };
+  el.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || action) return;
+    pick();
+    if (tab === "screens") { hover = null; startDrag({ ...brush }, b.ape ? 1 : 0, b.ape ? 1 : 0, snap(), e); }
+    redraw();
+  });
+  el.addEventListener("click", e => { if (e.detail === 0) { pick(); redraw(); } });   // keyboard
+  parent.append(el);
+}
+function setup() {
+  for (let i = 0; i < 4; i++) {
+    const b = document.createElement("button"); b.append(document.createElement("canvas"), String(i + 1));
+    b.title = "Screen " + (i + 1); b.addEventListener("click", () => showScreen(i)); $("screens").append(b);
+  }
+  for (const a of APES) addTile($("apes"), { id: 0, ape: a.id, flip: 0 });
+  for (const [which, n] of [["border", 8], ["aux", 16], ["pens", 16]]) for (let c = 0; c < n; c++) {
+    const b = document.createElement("button"); b.className = "sw"; b.dataset.c = c; b.title = `${c} ${COLOUR_NAMES[c]}`;
+    b.setAttribute("aria-label", `${which === "pens" ? "draw in" : which} ${COLOUR_NAMES[c]}`);
+    b.addEventListener("click", which === "pens" ? () => { pen = c; redraw(); } : () => { note = ""; change(() => { scr()[which] = c; }); });
+    $(which).append(b);
+  }
+  for (const n in PALETTES) { const o = document.createElement("option"); o.value = o.textContent = n; $("palette").append(o); }
+  $("palette").addEventListener("change", e => { palRGB = toRGB(PALETTES[e.target.value]); redraw(); });
+  for (const b of document.querySelectorAll("[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
+  const on = (id, fn) => $(id).addEventListener("click", fn);
+  on("tabScreens", () => setTab("screens")); on("tabTiles", () => setTab("tiles"));
+  on("flipX", () => flip(FLIPX)); on("flipY", () => flip(FLIPY)); on("fitPair", bestFit);
+  on("undo", () => timeTravel(undoStack, redoStack)); on("redo", () => timeTravel(redoStack, undoStack));
+  on("clear", () => change(() => { scr().cells.fill(0); scr().apes = []; }));
+  on("save", saveNow); on("reload", reloadNow); on("folder", hasFolders ? pickFolder : () => $("jsonFile").click());
+  on("gateLater", () => { $("gate").hidden = true; });
+  if (!hasFolders) { $("folder").textContent = "Load file…"; $("reload").hidden = true; }
+  window.addEventListener("beforeunload", e => { if (dirty && dirHandle) e.preventDefault(); });
+  on("modeMulti", () => setMode(false)); on("modeHires", () => setMode(true));
+  on("tFlipX", () => flipTile(FLIPX)); on("tFlipY", () => flipTile(FLIPY));
+  on("shL", () => shiftTile(-1, 0)); on("shR", () => shiftTile(1, 0)); on("shU", () => shiftTile(0, -1)); on("shD", () => shiftTile(0, 1));
+  on("tClear", () => editTile(a => a.fill(0)));
+  on("tNew", () => newTile(false)); on("tDup", () => newTile(true)); on("tDel", deleteTile);
+  $("tileName").addEventListener("change", renameTile);
+  $("tileName").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+  $("jsonFile").addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; });
+  $("grid").addEventListener("change", redraw); $("check").addEventListener("change", redraw);
+  $("view").addEventListener("pointerdown", viewDown);
+  $("big").addEventListener("pointerdown", bigDown);
+  for (const id of ["frame", "big"]) $(id).addEventListener("contextmenu", e => e.preventDefault());
+  window.addEventListener("pointermove", pointerMove);
+  window.addEventListener("pointerup", pointerUp);
+  window.addEventListener("pointercancel", cancel);
+  window.addEventListener("blur", cancel);
+  window.addEventListener("resize", redraw);
+  window.addEventListener("keydown", e => {
+    const key = e.key.toLowerCase(), tiles = tab === "tiles";
+    if (e.target.tagName === "SELECT" || e.target.type === "text" || !$("gate").hidden) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (key === "z" && !e.shiftKey) timeTravel(undoStack, redoStack);
+      else if (key === "y" || key === "z") timeTravel(redoStack, undoStack);
+      else if (key === "s") saveNow(); else return;
+      return e.preventDefault();
+    }
+    const arrows = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
+    if (key === "escape") cancel();
+    else if (["1", "2", "3", "4"].includes(key)) showScreen(+key - 1);
+    else if (key === "t") setTab(tiles ? "screens" : "tiles");
+    else if (key === "x") tiles ? flipTile(FLIPX) : flip(FLIPX);
+    else if (key === "y") tiles ? flipTile(FLIPY) : flip(FLIPY);
+    else if (tiles && arrows[key]) { e.preventDefault(); shiftTile(...arrows[key]); }
+    else if (key === "b") setTool("paint"); else if (key === "v") setTool("move"); else if (key === "e") setTool("erase");
+    else if (key === "g") { $("grid").checked = !$("grid").checked; redraw(); }
+  });
+  let saved = null;
+  try { saved = localStorage.getItem("vicape3k"); if (saved) state = deserialise(saved); }
+  catch (e) {   // keep the unreadable copy: the next edit overwrites the autosave
+    say("Couldn't restore the autosave: " + e.message);
+    if (saved) localStorage.setItem("vicape3k-bad", saved);
+  }
+  redraw();
+  openFolderOnStart();
+}
+setup();
+</script>
+</body>
+</html>
