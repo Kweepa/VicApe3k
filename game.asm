@@ -100,6 +100,7 @@ dcol = $20
 flip = $21
 roff = $22
 cmd = $23
+newc = cmd                      ; draw_cell: the cell's char, stored once it's built (decode's, free then)
 curcode = $26
 len = $27
 frame = $28
@@ -563,9 +564,7 @@ draw_cell
         lda ptr+1
         sta slot_hi,x
         inc nslot
-        txa
-        ldy #0
-        sta (ptr),y
+        stx newc                ; on screen only once it's built: until then it holds an old frame's art
         lda slot_under,x        ; a static char, so in the first page (gp2+1 = >CHARS)
         asl
         asl
@@ -579,16 +578,15 @@ draw_cell
         dey
         bpl -
         bmi .comb
-.have   jsr glyph_ptr
-.comb   ldy #0
-        lda dcol
-        sta (cptr),y
-        lda vpart
+.have   sta newc
+        jsr glyph_ptr
+.comb   lda vpart
         beq +
         lda #8
 +       sec
         sbc sy
         sta roff
+        ldy #0
 .rl     tya
         clc
         adc roff
@@ -611,6 +609,11 @@ draw_cell
 .sk     iny
         cpy #8
         bne .rl
+        ldy #0                  ; now show it, so the beam never catches it half drawn
+        lda dcol
+        sta (cptr),y
+        lda newc
+        sta (ptr),y
         rts
 
 ; A = char code -> gp = its bitmap. Keeps X.
