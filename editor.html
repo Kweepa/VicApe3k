@@ -59,6 +59,10 @@
   #jumpView { flex-direction: row; align-items: flex-start; justify-content: flex-start; gap: 24px; padding: 16px; overflow: auto; }
   #jleft { flex: none; width: 270px; }
   .jr { display: grid; grid-template-columns: 30px 56px 1fr 26px; gap: 6px; align-items: center; height: 26px; font-variant-numeric: tabular-nums; }
+  .sr { display: grid; grid-template-columns: 90px repeat(3, 56px); gap: 6px; align-items: center; height: 28px; }
+  #fires .sr { grid-template-columns: 90px repeat(4, 56px); }
+  .sr.head { color: #a3a8b2; font-size: 12px; height: 20px; }
+  .sr input { width: 56px; font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 1px 4px; }
   .jr.head { color: #a3a8b2; font-size: 12px; height: 20px; }
   .jr input[type=number] { width: 56px; font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 1px 4px; }
   .jr button { padding: 0 6px; height: 22px; }
@@ -70,7 +74,7 @@
   .pv canvas { display: block; image-rendering: pixelated; }
   .pv .row { margin-top: 6px; }
   .pv input[type=number] { width: 48px; font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 1px 4px; }
-  .pv p { margin: 4px 0 0; max-width: 384px; color: #b9bec8; }
+  .pv p { margin: 4px 0 0; max-width: 440px; color: #b9bec8; }
   .pv p b { color: #dcdee2; }
   .bad { color: #ff9b8f !important; }
 </style>
@@ -78,7 +82,7 @@
 <body class="screens">
 <aside id="side">
   <section id="tabs">
-    <button id="tabScreens" title="T">Screens</button><button id="tabTiles" title="T">Tiles</button><button id="tabJump" title="J">Jump</button>
+    <button id="tabScreens" title="T">Screens</button><button id="tabTiles" title="T">Tiles</button><button id="tabJump" title="J">Gameplay</button>
   </section>
   <section data-only="screens tiles"><h2>Screen</h2><div id="screens"></div></section>
   <section data-only="screens">
@@ -156,16 +160,33 @@
 </main>
 <main id="jumpView" data-only="jump">
   <div id="jleft">
-    <h2>The jump, one row per frame (50 a second)</h2>
-    <p class="cap" style="margin:0 0 8px">Down: lines moved that frame, negative is up. Across, he moves a fat pixel every other frame, as when walking. When the rows run out he falls, 2 lines a frame.</p>
-    <div class="jr head"><span>Tick</span><span>Down</span><span>Height</span><span></span></div>
+    <h2>Jumpman's speed</h2>
+    <div class="row" style="margin:0 0 12px"><label>Moves a fat pixel every <input type="number" id="jEvery" min="1" max="8" step="0.25" style="width:64px"> frames</label></div>
+    <p class="cap" style="margin:-8px 0 12px">Walking, climbing, and across in a jump. 2 is every other frame; 2.5 moves 2 frames in 5.</p>
+    <div class="row" style="margin:0 0 12px"><label>Dies landing from a drop of <input type="number" id="jFall" min="1" max="200" style="width:56px"> lines or more</label></div>
+    <p class="cap" style="margin:-8px 0 12px">A row is 8 lines. Counts from where he left the floor, jumps included.</p>
+    <h2>Hazard speeds</h2>
+    <p class="cap" style="margin:0 0 6px">Every how many frames each takes a step, on each time round the four screens.</p>
+    <div id="spd"><div class="sr head"><span></span><span>Lap 1</span><span>Lap 2</span><span>Lap 3+</span></div></div>
+    <h2 style="margin-top:14px">Barrels taking a ladder down</h2>
+    <p class="cap" style="margin:0 0 6px">Percent chance at each ladder. Aimed: Jumpman is above the barrel, or behind it the way it's rolling.</p>
+    <div id="lad"><div class="sr head"><span></span><span>Lap 1</span><span>Lap 2</span><span>Lap 3+</span></div></div>
+    <div class="row" style="margin:6px 0 0"><label>Otherwise <input type="number" id="ladBase" min="0" max="100" style="width:56px"> %</label></div>
+    <h2 style="margin-top:14px">Fireballs at once</h2>
+    <div id="fires"><div class="sr head"><span></span><span>Screen 1</span><span>Screen 2</span><span>Screen 3</span><span>Screen 4</span></div></div>
+    <p class="cap" style="margin:4px 0 0">The build says if a screen can't fit that many: each is 2 sprite characters and a hazard slot.</p>
+    <div style="height:14px"></div>
+    <h2>The rise, one row per frame (50 a second)</h2>
+    <p class="cap" style="margin:0 0 8px">Up: lines he rises that frame. Then he hangs at the top, and comes down the way he went up, mirrored. If he hasn't landed by then he falls, 2 lines a frame.</p>
+    <div class="jr head"><span>Frame</span><span>Up</span><span>Height</span><span></span></div>
     <div id="jrows"></div>
-    <div class="row" style="margin-top:8px"><button id="jAdd">Add tick</button><button id="jReset" title="The jump the game shipped with">Game default</button></div>
+    <div class="row" style="margin-top:8px"><button id="jAdd">Add frame</button><button id="jReset" title="The jump the game shipped with">Game default</button></div>
+    <div class="row" style="margin-top:12px"><label>Hang at the top <input type="number" id="jHang" min="0" max="32" style="width:56px"> frames</label></div>
     <p id="jSum" class="cap"></p>
   </div>
   <div>
     <div class="row">
-      <label>Barrels <select id="jLap"><option value="0">First lap (half speed)</option><option value="1">Later laps (full speed)</option></select></label>
+      <label>Barrels <select id="jLap"><option value="0">Lap 1 speed</option><option value="1">Lap 2 speed</option><option value="2">Lap 3+ speed</option></select></label>
       <label><input type="checkbox" id="jSlow"> Quarter speed</label>
     </div>
     <div id="jprev"></div>
@@ -289,12 +310,27 @@ const KIND_BY_NAME = { "girder a": "floor", "girder b": "floor", "blue girder": 
   "hammer": "hammer", "parasol": "item", "handbag": "item", "hat": "item", "pauline": "goal" };
 const defaultKind = name => KIND_BY_NAME[name.toLowerCase()] || "decor";
 const defaultTiles = () => Object.fromEntries(DEFAULT_TILES.map(t => [t.id, { name: t.name, hires: t.hires, px: t.px, kind: defaultKind(t.name) }]));
-// The jump: lines down per frame, negative is up (read by tools/build_data.py).
-const DEFAULT_JUMP = [-2, -2, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2];
-const defaultJump = () => [...DEFAULT_JUMP];
+// The jump (read by tools/build_data.py): rise = lines up each frame, hang = frames at the
+// top, then the rise mirrored on the way down. every = frames per fat pixel of movement.
+const DEFAULT_JUMP = { rise: [2, 2, 1, 1, 1, 1, 1, 1, 1, 1], hang: 4, every: 2 };
+const defaultJump = () => ({ ...DEFAULT_JUMP, rise: [...DEFAULT_JUMP.rise] });
+// The whole curve, lines down a frame (negative is up): what the game's table holds.
+const jumpCurve = j => [...j.rise.map(v => -v), ...Array(j.hang).fill(0), ...[...j.rise].reverse()];
+// Hazards: every N frames a step, on laps 1, 2 and 3+ (game.asm: spd_tab).
+const SPEED_GROUPS = [["barrel", "Barrels"], ["fire", "Fireballs"], ["belt", "Belts, pies"], ["spring", "Spring"]];
+const DEFAULT_SPEEDS = { barrel: [2, 1, 1], fire: [4, 2, 2], belt: [4, 2, 2], spring: [2, 1, 1] };
+const DEFAULT_MAXFALL = 21;   // lines of drop that kill (state.maxfall; game.asm MAXFALL)
+const spdInputs = [], ladInputs = [], fireInputs = [];
+const DEFAULT_FIRES = [2, 2, 1, 2];   // per screen (build_data.py fire_counts)
+// Barrels at a ladder down: percent chance, aimed (per lap) or not (game.asm: spd_tab G_LAD).
+const DEFAULT_LADDER = { base: 25, aimed: [50, 50, 75] };
+const defaultLadder = () => ({ base: DEFAULT_LADDER.base, aimed: [...DEFAULT_LADDER.aimed] });
+const defaultSpeeds = () => JSON.parse(JSON.stringify(DEFAULT_SPEEDS));
+// Things move on the frames an 8-bit sum carries, adding this each frame (game.asm: hacc).
+const moveSpeed = every => Math.min(255, Math.round(256 / every));
 // Screens 1-4 are the game; the fifth is the title, shown once at power-on.
 const NSCREENS = 5, TITLE = 4;
-let state = { tiles: defaultTiles(), screens: Array.from({ length: NSCREENS }, newScreen), jump: defaultJump() };
+let state = { tiles: defaultTiles(), screens: Array.from({ length: NSCREENS }, newScreen), jump: defaultJump(), speeds: defaultSpeeds(), maxfall: DEFAULT_MAXFALL, ladder: defaultLadder(), fires: [...DEFAULT_FIRES] };
 let cur = 0, undoStack = [], redoStack = [], tab = "screens";
 let tool = "paint", brush = { id: 1, ape: 0, flip: 0 }, pen = 2;
 let palRGB = toRGB(PALETTES["Mike (PAL)"]), hover = null, pixHover = null, action = null, note = "";
@@ -326,6 +362,10 @@ function serialise() {
   }).join(",\n");
   return `{\n  "format": "vicape3k-2", "cols": ${COLS}, "rows": ${ROWS},\n` +
     `  "jump": ${JSON.stringify(state.jump)},\n` +
+    `  "speeds": ${JSON.stringify(state.speeds)},\n` +
+    `  "maxfall": ${state.maxfall},\n` +
+    `  "ladder": ${JSON.stringify(state.ladder)},\n` +
+    `  "fires": ${JSON.stringify(state.fires)},\n` +
     `  "cell": "tile id, +64 flip X, +128 flip Y, 0 empty; apes: x,y = top-left cell, f = 64/128 flips",\n` +
     `  "px": "8 rows of 8 VIC colours, one hex digit each; multicolour tiles repeat each fat pixel",\n` +
     `  "tiles": {\n${tiles}\n  },\n  "screens": [\n${body}\n  ]\n}\n`;
@@ -377,11 +417,44 @@ function deserialise(text) {
   });
   while (screens.length < NSCREENS) screens.push({ ...newScreen(), border: screens[0].border, aux: screens[0].aux });   // files from before the title
   let jump = defaultJump();
-  if (d.jump !== undefined) {
-    if (!Array.isArray(d.jump) || !d.jump.length || d.jump.length > 64) throw new Error("bad jump table");
-    jump = d.jump.map(t => int(Array.isArray(t) ? t[0] : t, -8, 8));   // older files: [down, across]
+  if (Array.isArray(d.jump)) {   // older files: the whole curve, lines down a frame (or [down, across])
+    if (!d.jump.length || d.jump.length > 64) throw new Error("bad jump table");
+    const dys = d.jump.map(t => int(Array.isArray(t) ? t[0] : t, -8, 8)), rise = [];
+    let i = 0, hang = 0;
+    while (i < dys.length && dys[i] < 0) rise.push(-dys[i++]);
+    while (i < dys.length && dys[i] === 0) { hang++; i++; }
+    if (rise.length) jump = { rise, hang: Math.min(hang, 32), every: 2 };
+  } else if (d.jump !== undefined) {
+    const j = d.jump;
+    if (!j || !Array.isArray(j.rise) || !j.rise.length || j.rise.length > 32) throw new Error("bad jump");
+    const every = Number(j.every ?? 2);
+    if (!(every >= 1 && every <= 8)) throw new Error("bad jump speed");
+    jump = { rise: j.rise.map(v => int(v, 1, 8)), hang: int(j.hang ?? 0, 0, 32), every };
   }
-  return { tiles, screens, jump };
+  const speeds = defaultSpeeds();
+  if (d.speeds !== undefined) {
+    for (const [g] of SPEED_GROUPS) {
+      const v = d.speeds[g];
+      if (v === undefined) continue;
+      if (!Array.isArray(v) || v.length !== 3 || v.some(e => !(Number(e) >= 1 && Number(e) <= 8))) throw new Error("bad speeds for " + g);
+      speeds[g] = v.map(Number);
+    }
+  }
+  const maxfall = d.maxfall === undefined ? DEFAULT_MAXFALL : int(d.maxfall, 1, 200);
+  const ladder = defaultLadder(), pc = v => { if (!(Number(v) >= 0 && Number(v) <= 100)) throw new Error("bad ladder chance " + v); return Number(v); };
+  if (d.ladder !== undefined) {
+    if (d.ladder.base !== undefined) ladder.base = pc(d.ladder.base);
+    if (d.ladder.aimed !== undefined) {
+      if (!Array.isArray(d.ladder.aimed) || d.ladder.aimed.length !== 3) throw new Error("bad ladder chances");
+      ladder.aimed = d.ladder.aimed.map(pc);
+    }
+  }
+  let fires = [...DEFAULT_FIRES];
+  if (d.fires !== undefined) {
+    if (!Array.isArray(d.fires) || d.fires.length !== 4) throw new Error("bad fireball counts");
+    fires = d.fires.map(n => int(n, 0, 8));
+  }
+  return { tiles, screens, jump, speeds, maxfall, ladder, fires };
 }
 
 // ---------- placing ----------
@@ -609,7 +682,6 @@ function redraw() {
 // ---------- jump ----------
 // A copy of the game's rules (game.asm: jm_jump, jm_fall, land, upd_barrel, collide).
 // ox is in fat pixels (4 a cell), oy in lines (8 a cell), both the top left of the sprite.
-const MAXFALL = 21;   // lines of drop that kill
 const PREVIEWS = [
   { title: "Over a barrel, flat floor", params: [{ key: "dir", label: "Jump", options: [[1, "Towards it"], [0, "Straight up"]] }],
     scene: p => ({ cols: 16, rows: 5, floors: [[0, 4, 16]], x: 16, y: 24, dir: p.dir, barrel: true }) },
@@ -623,27 +695,31 @@ const PREVIEWS = [
 const jumpUI = { params: PREVIEWS.map(v => Object.fromEntries(v.params.map(q => [q.key, q.options ? q.options[0][0] : q.def]))), runs: [], t: 0, last: 0, sig: "" };
 
 // One jump from a standing start. Frame 0 is the frame fire is pressed: an even frame, one he'd have walked on.
-function simulate(tab, sc, barrelAt, lap) {
+function simulate(tab, sc, barrelAt, barrelEvery = 2, every = 2) {
+  const spd = moveSpeed(every), bspd = moveSpeed(barrelEvery);
+  let acc = 0, bacc = 0;
   const floor = new Set();
   for (const [x0, y, x1] of sc.floors) for (let x = x0; x < x1; x++) floor.add(x + "," + y);
-  const sup = (ox, oy) => oy % 8 === 0 && floor.has(((ox + 2) >> 2) + "," + (oy / 8 + 1));
+  const row = oy => oy / 8 + 1;   // he stands if floor is under either edge: fat pixel 0 or 3
+  const sup = (ox, oy) => oy % 8 === 0 && (floor.has((ox >> 2) + "," + row(oy)) || floor.has(((ox + 3) >> 2) + "," + row(oy)));
   let ox = sc.x, oy = sc.y, st = "jump", jt = 0, fallen = 0, bx = barrelAt === undefined ? null : sc.x + barrelAt;
   let scored = false, out = null, hold = 0;
   const frames = [];
-  const land = () => { out = { kind: fallen >= MAXFALL ? "dead" : "land", fallen, at: frames.length }; st = "walk"; };
+  const land = () => { out = { kind: fallen >= state.maxfall ? "dead" : "land", fallen, at: frames.length }; st = "walk"; };
   for (let f = 0; f < 300; f++) {
     if (f > 0 && st === "jump") {
       if (jt >= tab.length) st = "fall";
       else {
         const dy = tab[jt++];
-        if (!(f & 1) && ox + sc.dir >= 0 && ox + sc.dir < 77) ox += sc.dir;   // walking's frames
+        acc += spd;
+        if (acc > 255) { acc -= 256; if (ox + sc.dir >= 0 && ox + sc.dir < 77) ox += sc.dir; }   // walking's frames
         if (dy <= 0) oy += dy;
         else for (let i = 0; i < dy && st === "jump"; i++) { oy++; fallen++; if (sup(ox, oy)) land(); }   // a line at a time
       }
     } else if (f > 0 && st === "fall") {
       for (let i = 0; i < 2 && st === "fall"; i++) { oy++; fallen++; if (sup(ox, oy)) land(); }
     }
-    if (bx !== null && (lap || !(f & 1))) bx--;          // barrels roll towards him
+    if (bx !== null && f > 0 && (bacc += bspd) > 255) { bacc -= 256; bx--; }   // barrels roll towards him
     if (bx !== null && !(out && out.kind === "hit")) {
       const ddx = bx - ox, ddy = sc.y - oy;
       if (ddx >= -2 && ddx <= 2 && ddy >= -5 && ddy <= 5) { out = { kind: "hit", fallen }; st = "hit"; }
@@ -661,33 +737,71 @@ const ok = run => run.out.kind === "land";
 const tilesWord = n => n === 1 ? "1 tile" : n + " tiles";
 
 function runPreview(i) {
-  const v = PREVIEWS[i], p = jumpUI.params[i], tab = state.jump, lap = +$("jLap").value;
+  const v = PREVIEWS[i], p = jumpUI.params[i], tab = jumpCurve(state.jump), lap = state.speeds.barrel[+$("jLap").value], every = state.jump.every;
   const sc = v.scene(p);
   if (sc.barrel) {
     const good = [];
-    for (let d = 3; d <= 60; d++) { const r = simulate(tab, sc, d, lap); if (ok(r) && r.scored) good.push(d); }
-    const showD = good.length ? good[good.length >> 1] : 12, shown = simulate(tab, sc, showD, lap);
+    for (let d = 3; d <= 60; d++) { const r = simulate(tab, sc, d, lap, every); if (ok(r) && r.scored) good.push(d); }
+    const showD = good.length ? good[good.length >> 1] : 12, shown = simulate(tab, sc, showD, lap, every);
     const ranges = [];
     for (const d of good) { const last = ranges[ranges.length - 1]; if (last && last[1] === d - 1) last[1] = d; else ranges.push([d, d]); }
     const txt = good.length
-      ? `Clears it (<b>+100</b>) when he jumps with the barrel <b>${ranges.map(([a, b]) => a === b ? a : a + "–" + b).join(", ")}</b> fat pixels ahead. Shown: ${showD}.`
+      ? `Clears it (<b>+10</b>) when he jumps with the barrel <b>${ranges.map(([a, b]) => a === b ? a : a + "–" + b).join(", ")}</b> fat pixels ahead. Shown: ${showD}.`
       : `<span class="bad">Never clears a barrel at this speed.</span> Shown: barrel 12 fat pixels ahead.`;
     return { sc, run: shown, html: txt };
   }
-  const run = simulate(tab, sc, undefined, lap);
+  const run = simulate(tab, sc, undefined, lap, every);
   let widest = 0;
-  for (let g = 1; g <= 8; g++) if (ok(simulate(tab, v.scene({ ...p, gap: g }), undefined, lap))) widest = g; else break;
+  for (let g = 1; g <= 8; g++) if (ok(simulate(tab, v.scene({ ...p, gap: g }), undefined, lap, every))) widest = g; else break;
   const o = run.out;
   const what = o.kind === "land" ? `<b>Lands</b> ${run.dx} fat pixels on, ${o.fallen} lines of drop.`
-    : o.kind === "dead" ? `<span class="bad"><b>Dies</b>: lands after ${o.fallen} lines of drop (${MAXFALL} kill).</span>`
+    : o.kind === "dead" ? `<span class="bad"><b>Dies</b>: lands after ${o.fallen} lines of drop (${state.maxfall} kill).</span>`
     : `<span class="bad"><b>Falls into the gap.</b></span>`;
   return { sc, run, html: `${what} Widest gap he clears here: ${widest ? tilesWord(widest) : "none"}${widest === 8 ? " or more" : ""}.` };
 }
 
 function setupJump() {
-  on2("jAdd", () => change(() => { state.jump.push(0); }));
+  on2("jAdd", () => change(() => { if (state.jump.rise.length < 32) state.jump.rise.push(1); }));
+  $("jHang").addEventListener("change", () => { const v = Math.max(0, Math.min(32, Math.round(+$("jHang").value) || 0)); $("jHang").value = v; change(() => { state.jump.hang = v; }); });
+  $("jFall").addEventListener("change", () => { const v = Math.max(1, Math.min(200, Math.round(+$("jFall").value) || DEFAULT_MAXFALL)); $("jFall").value = v; change(() => { state.maxfall = v; }); });
+  $("jEvery").addEventListener("change", () => { const v = Math.max(1, Math.min(8, Math.round(+$("jEvery").value * 4) / 4 || 2)); $("jEvery").value = v; change(() => { state.jump.every = v; }); });
   on2("jReset", () => change(() => { state.jump = defaultJump(); }));
   $("jLap").addEventListener("change", redraw); $("jSlow").addEventListener("change", redraw);
+  for (const [g, label] of SPEED_GROUPS) {
+    const row = document.createElement("div"); row.className = "sr";
+    const name = document.createElement("span"); name.textContent = label; row.append(name);
+    for (let lap = 0; lap < 3; lap++) {
+      const inp = document.createElement("input"); inp.type = "number"; inp.min = 1; inp.max = 8; inp.step = 0.25;
+      inp.dataset.g = g; inp.dataset.lap = lap; inp.setAttribute("aria-label", `${label}, lap ${lap + 1}: every how many frames`);
+      inp.addEventListener("change", () => {
+        const v = Math.max(1, Math.min(8, Math.round(+inp.value * 4) / 4 || DEFAULT_SPEEDS[g][lap]));
+        inp.value = v; change(() => { state.speeds[g][lap] = v; });
+      });
+      row.append(inp); spdInputs.push(inp);
+    }
+    $("spd").append(row);
+  }
+  const pcIn = (inp, get, set) => inp.addEventListener("change", () => {
+    const v = Math.max(0, Math.min(100, Math.round(+inp.value))) || 0; inp.value = v; change(() => set(v)); });
+  const lrow = document.createElement("div"); lrow.className = "sr";
+  const lname = document.createElement("span"); lname.textContent = "Aimed %"; lrow.append(lname);
+  for (let lap = 0; lap < 3; lap++) {
+    const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 100;
+    inp.dataset.lap = lap; inp.setAttribute("aria-label", `Ladder chance when aimed, lap ${lap + 1}, percent`);
+    pcIn(inp, null, v => { state.ladder.aimed[lap] = v; });
+    lrow.append(inp); ladInputs.push(inp);
+  }
+  $("lad").append(lrow);
+  const frow = document.createElement("div"); frow.className = "sr";
+  const fname = document.createElement("span"); fname.textContent = "At most"; frow.append(fname);
+  for (let i = 0; i < 4; i++) {
+    const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 8;
+    inp.setAttribute("aria-label", `Fireballs at once on screen ${i + 1}`);
+    inp.addEventListener("change", () => { const v = Math.max(0, Math.min(8, Math.round(+inp.value) || 0)); inp.value = v; change(() => { state.fires[i] = v; }); });
+    frow.append(inp); fireInputs.push(inp);
+  }
+  $("fires").append(frow);
+  pcIn($("ladBase"), null, v => { state.ladder.base = v; });
   PREVIEWS.forEach((v, i) => {
     const box = document.createElement("div"); box.className = "pv";
     const h = document.createElement("h2"); h.textContent = v.title;
@@ -714,39 +828,45 @@ function on2(id, fn) { $(id).addEventListener("click", fn); }
 
 function buildJumpRows() {
   const rows = $("jrows");
-  if (rows.children.length === state.jump.length) return;
+  if (rows.children.length === state.jump.rise.length) return;
   rows.replaceChildren();
-  state.jump.forEach((_, i) => {
+  state.jump.rise.forEach((_, i) => {
     const r = document.createElement("div"); r.className = "jr";
     const n = document.createElement("span"); n.textContent = i;
-    const dy = document.createElement("input"); dy.type = "number"; dy.min = -8; dy.max = 8; dy.setAttribute("aria-label", `tick ${i} lines down`);
-    dy.addEventListener("change", () => { const v = Math.max(-8, Math.min(8, Math.round(+dy.value) || 0)); dy.value = v; change(() => { state.jump[i] = v; }); });
+    const dy = document.createElement("input"); dy.type = "number"; dy.min = 1; dy.max = 8; dy.setAttribute("aria-label", `frame ${i} lines up`);
+    dy.addEventListener("change", () => { const v = Math.max(1, Math.min(8, Math.round(+dy.value) || 1)); dy.value = v; change(() => { state.jump.rise[i] = v; }); });
     const hgt = document.createElement("div"); hgt.className = "h"; hgt.append(document.createElement("i"), document.createElement("span"));
-    const del = document.createElement("button"); del.textContent = "✕"; del.title = "Delete this tick"; del.setAttribute("aria-label", `delete tick ${i}`);
-    del.addEventListener("click", () => { if (state.jump.length > 1) change(() => { state.jump.splice(i, 1); }); });
+    const del = document.createElement("button"); del.textContent = "✕"; del.title = "Delete this frame"; del.setAttribute("aria-label", `delete frame ${i}`);
+    del.addEventListener("click", () => { if (state.jump.rise.length > 1) change(() => { state.jump.rise.splice(i, 1); }); });
     r.append(n, dy, hgt, del); rows.append(r);
   });
 }
 
 function drawJump() {
   buildJumpRows();
-  const J = state.jump;
-  let h = 0, top = 0;
-  const heights = J.map(dy => { h -= dy; top = Math.max(top, h); return h; }), across = J.length >> 1;
+  const R = state.jump.rise, J = jumpCurve(state.jump);
+  let h = 0;
+  const heights = R.map(v => (h += v)), top = h,
+    across = Math.floor(J.length * moveSpeed(state.jump.every) / 256);
+  if (document.activeElement !== $("jHang")) $("jHang").value = state.jump.hang;
+  if (document.activeElement !== $("jEvery")) $("jEvery").value = state.jump.every;
+  if (document.activeElement !== $("jFall")) $("jFall").value = state.maxfall;
   [...$("jrows").children].forEach((r, i) => {
     const [n, dy, hgt, del] = r.children;
-    if (document.activeElement !== dy) dy.value = J[i];
+    if (document.activeElement !== dy) dy.value = R[i];
     const bar = hgt.firstChild, w = Math.max(1, top);
     bar.style.left = "0"; bar.style.width = `calc(${Math.max(0, heights[i]) / w * 100}% - 22px)`;
     bar.style.display = heights[i] > 0 ? "" : "none";
     hgt.lastChild.textContent = heights[i];
-    del.disabled = J.length < 2;
+    del.disabled = R.length < 2;
   });
-  const end = heights[heights.length - 1];
-  $("jSum").innerHTML = `${J.length} frames, up ${top} lines, ${across} fat pixels across in the air (${(across / 4).toFixed(2).replace(/\.?0+$/, "")} tiles).` +
-    (end ? ` <span class="bad">Ends ${Math.abs(end)} line${Math.abs(end) === 1 ? "" : "s"} ${end > 0 ? "above" : "below"} the take-off line.</span>` : "") +
-    ` Each tick is a byte of game memory, and only a few more than 24 fit.`;
-  const sig = JSON.stringify([J, jumpUI.params, $("jLap").value]);
+  $("jSum").innerHTML = `The whole jump: ${J.length} frames (${R.length} up, ${state.jump.hang} hanging, ${R.length} down), up ${top} lines, about ${across} fat pixels across in the air (${(across / 4).toFixed(2).replace(/\.?0+$/, "")} tiles).` +
+    ` Each frame of it is a byte of game memory; the build says if it doesn't fit.`;
+  const sig = JSON.stringify([state.jump, state.speeds.barrel, state.maxfall, jumpUI.params, $("jLap").value]);
+  for (const inp of spdInputs) if (document.activeElement !== inp) inp.value = state.speeds[inp.dataset.g][+inp.dataset.lap];
+  for (const inp of ladInputs) if (document.activeElement !== inp) inp.value = state.ladder.aimed[+inp.dataset.lap];
+  if (document.activeElement !== $("ladBase")) $("ladBase").value = state.ladder.base;
+  fireInputs.forEach((inp, i) => { if (document.activeElement !== inp) inp.value = state.fires[i]; });
   if (sig !== jumpUI.sig) {
     jumpUI.sig = sig; jumpUI.t = 0;
     jumpUI.runs = PREVIEWS.map((_, i) => runPreview(i));
@@ -759,19 +879,23 @@ const tileNamed = (name, kind) => {
   const ids = tileIds();
   return ids.find(id => state.tiles[id].name.toLowerCase() === name) || ids.find(id => state.tiles[id].kind === kind) || ids[0];
 };
+const SX = 6, SY = 4;   // screen pixels per VIC pixel in the previews (a fat pixel is 2 wide)
 function paintJump() {
   const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(dpr)), s = scr();
   const floorId = tileNamed("girder a", "floor"), jmPx = getPx(tileNamed("jumpman")), barPx = getPx(tileNamed("barrel"));
   [...$("jprev").children].forEach((box, i) => {
-    const { sc, run } = jumpUI.runs[i], cv = box.children[1], W = sc.cols * 8, H = sc.rows * 8;
-    if (cv.width !== W * 3 * k || cv.height !== H * 2 * k) { cv.width = W * 3 * k; cv.height = H * 2 * k; }
-    cv.style.width = W * 3 + "px"; cv.style.height = H * 2 + "px";
+    const { sc, run } = jumpUI.runs[i], cv = box.children[1], H = sc.rows * 8;
+    // Only the tiles the jump uses: one before he takes off, two past the furthest he gets.
+    const c0 = Math.max(0, (sc.x >> 2) - 1), reach = Math.max(...run.frames.map(f => f.ox));
+    const c1 = Math.min(sc.cols, Math.ceil((reach * 2 + 8) / 8) + 2), W = (c1 - c0) * 8, X0 = c0 * 8;
+    if (cv.width !== W * SX * k || cv.height !== H * SY * k) { cv.width = W * SX * k; cv.height = H * SY * k; }
+    cv.style.width = W * SX + "px"; cv.style.height = H * SY + "px";
     const n = run.frames.length, fi = Math.min(n - 1, jumpUI.t % (n + 40)), fr = run.frames[fi];
     const src = document.createElement("canvas"); src.width = W; src.height = H;
     const sg = src.getContext("2d"), img = sg.createImageData(W, H);
     for (let j = 3; j < img.data.length; j += 4) img.data[j] = 255;
     const fl = getPx(floorId);
-    for (const [x0, y, x1] of sc.floors) for (let x = x0; x < x1; x++) blit(img, x * 8, y * 8, fl, 0);
+    for (const [x0, y, x1] of sc.floors) for (let x = Math.max(x0, c0); x < Math.min(x1, c1); x++) blit(img, x * 8 - X0, y * 8, fl, 0);
     const sprite = (px, x, y, f) => {   // clipped, transparent where black
       for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) {
         const X = x + xx, Y = y + yy, c = px[yy * 8 + (f ? 7 - xx : xx)];
@@ -779,14 +903,14 @@ function paintJump() {
         const o = (Y * W + X) * 4, rgb = palRGB[c]; img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2];
       }
     };
-    if (fr.bx !== null) sprite(barPx, fr.bx * 2, sc.y, 0);
-    sprite(jmPx, fr.ox * 2, fr.oy, sc.dir < 0);
+    if (fr.bx !== null) sprite(barPx, fr.bx * 2 - X0, sc.y, 0);
+    sprite(jmPx, fr.ox * 2 - X0, fr.oy, sc.dir < 0);
     sg.putImageData(img, 0, 0);
     const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
     g.fillStyle = css(s.border); g.fillRect(0, 0, cv.width, cv.height);
     g.drawImage(src, 0, 0, cv.width, cv.height);
     g.fillStyle = "rgba(255,255,255,.55)";          // his path: the middle of his feet, every frame
-    for (const f of run.frames) if (f.air) g.fillRect(((f.ox * 2 + 4) * 3 - 1) * k, ((f.oy + 7) * 2) * k, 2 * k, 2 * k);
+    for (const f of run.frames) if (f.air) g.fillRect(((f.ox * 2 - X0 + 4) * SX - 2) * k, ((f.oy + 7) * SY) * k, 4 * k, 4 * k);
   });
 }
 function animateJump(now) {

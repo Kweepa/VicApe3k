@@ -23,7 +23,7 @@ CHARS   = $1c00
 CDIFF   = (>COLOUR) - (>SCREEN)
 RASTER  = 133                   ; $9004 value just below the 24th row
 NOBJ    = 10                    ; 0 Jumpman, 1 hammer, 2.. hazards and elevator cars
-MAXFALL = 21                    ; lines of drop that kill
+; MAXFALL, the lines of drop that kill: gen/consts.a (the editor's Gameplay tab)
 DXLATE = 3                      ; frames into a jump that a direction pressed late still sets it
 FLOOR_Y = 176                   ; Jumpman's y on the bottom floor
 HUD_0   = $b0                   ; '0' in the character ROM
@@ -31,6 +31,7 @@ HUD_L   = $8c                   ; 'L'
 
 ; object types; from T_HAM up the type is also the sprite number
 T_JM = 1
+SPAWN_WAIT = 100                ; frames before a screen's first barrel, pie, spring and fireball
 T_HAM = 2
 T_BARREL = 3
 T_FIRE = 4
@@ -74,6 +75,19 @@ SFX_SMASH = 4
 SFX_SCORE = 5
 
 ; ---------- zero page ----------
+; Speeds (the editor's Gameplay tab): each group adds its speed for this lap
+; to a sum every frame, and moves on the frames the sum carries.
+G_BARREL = 0                    ; barrels
+G_FIRE = 1                      ; fireballs
+G_BELT = 2                      ; belts: pies, and Jumpman riding one
+G_SPRING = 3                    ; the spring
+G_JM = 4                        ; Jumpman: walking, climbing, across in a jump
+G_LAD = 5                       ; not a speed: a barrel's chance of a ladder, when it's aimed at him
+G_N = 6                         ; bytes a lap: a row of spd_tab (the base chance follows the 3 rows)
+hacc = $c0                      ; the sums
+hmv = hacc + G_N                ; bit 7 set on the frames that group moves
+macc = hacc + G_JM
+mvok = hmv + G_JM
 t0 = $02
 t1 = $03
 t2 = $04
@@ -87,7 +101,7 @@ src = $10
 dl = $12
 pos = $14
 dbg_i = $16
-loop = $17                      ; times round all four screens
+loop = $17                      ; G_JM + G_N x the lap (0-2): this lap's row of spd_tab
 dbg_cnt = $18
 dbg_joy = $19
 shift = $1a
@@ -161,7 +175,7 @@ bonus = beltt + 1               ; BCD, in tens
 bontick = bonus + 1
 flags = bontick + 1
 CLR_END = flags + 1
-!if CLR_END > $100 { !error "zero page overflow" }
+!if CLR_END > hacc { !error "zero page overflow" }
 
 HALF = (64 - DYN_BASE) / 2      ; sprite chars per frame; even and odd frames use the two halves
 ; Of those, some are kept for the hammer and Jumpman: 6 with a hammer on the
@@ -179,7 +193,8 @@ rowlo = $0100                   ; 24, low in the stack page
 rowhi = $0118
 P1 = $0130                      ; code copied to the stack page, up to the stack
 P1_TOP = $01e0                  ; the stack keeps the 32 bytes above (no interrupts run)
-P2 = slot_col + 64              ; code copied to page 2, after the sprite slot arrays
+P2 = slot_col + 64              ; code copied to page 2, after the sprite slot arrays; the
+                                ; page 3 block follows straight on (LOW)
 
 ; ---------- start ----------
 ; No BASIC stub: the packed file has its own, and jumps to init. Exomizer copies
@@ -193,6 +208,7 @@ new_game
         lda #0
         sta score
         sta score+1
+        lda #G_JM               ; the first lap's speeds: spd_tab row 0, read backwards
         sta loop
         lda #START
         sta scrn
@@ -233,6 +249,16 @@ frame_start
         lda gstate
         bne .ended
         jsr tick_bonus
+        ldy loop                ; this lap's speeds, G_JM down to G_BARREL
+        ldx #G_JM
+-       lda hacc,x
+        clc
+        adc spd_tab,y
+        sta hacc,x
+        ror hmv,x               ; the carry: this group moves this frame
+        dey
+        dex
+        bpl -
         jsr update_jumpman
         jsr update_objects
         jsr spawn
@@ -270,7 +296,11 @@ frame_start
         and #3
         sta scrn
         bne +
-        inc loop
+        lda loop                ; the next lap's row of speeds, up to the third
+        cmp #G_JM + 2 * G_N
+        bcs +
+        adc #G_N
+        sta loop
 +       jmp start_screen
 .over   ldx #9                  ; every frame, after clean_old has put cells back
 -       lda over_txt,x
@@ -294,7 +324,8 @@ rnd     lda seed
         bcc +
         eor #$1d
 +       sta seed
-        rts
+        clc                     ; the carry left by asl always matched bit 0, so
+        rts                     ; "and #n / adc" only ever gave even sums
 
 ; ---------- HUD ----------
 !zone hud
@@ -667,25 +698,29 @@ center_col
         lsr
         rts
 
-; X = object. C set when standing on floor, belt or rivet (supk = which).
+; X = object. C set when standing on floor, belt or rivet (supk = which), under
+; its middle; sup_col: under column A.
 !zone supported
 supported
+        jsr center_col
+sup_col pha
         lda oy,x
         and #7
-        bne .no
+        bne .off
         lda oy,x
         lsr
         lsr
         lsr
         tay
         iny
-        jsr center_col
+        pla
         jsr cell_kind
         sta supk
         cmp #K_LADDER
         bcs .no
         cmp #K_FLOOR
         rts
+.off    pla
 .no     clc
         rts
 
@@ -780,8 +815,7 @@ update_jumpman
         bcc +
         dec hamt
         bne +
-        lda #0
-        sta otype+1
+        stx otype+1             ; X = 0
         beq .touch
 +       lda #T_HAM
         sta otype+1
@@ -797,7 +831,7 @@ update_jumpman
         sec
         sbc #8
         sta oy+1
-        jmp .touch
+        bcs .touch              ; (he's never above line 8)
 +       lda face
         lsr                     ; C = facing left
         lda #SPR_HAMD           ; SPR_HAMD_L = SPR_HAMD + 1
@@ -848,15 +882,9 @@ update_jumpman
 +       cmp #JS_JUMP
         bcc jm_climb
         beq jm_jump
-jm_fall lda #2
+jm_fall lda #2                  ; 2 lines a frame, as the jump's way down
         sta t4
--       inc oy
-        inc fallen
-        jsr jm_support
-        bcs land
-        dec t4
-        bne -
-        rts
+        bne .down
 
 land    lda fallen
         cmp #MAXFALL
@@ -892,20 +920,19 @@ jm_jump lda jdx                 ; straight up so far: a direction pressed just
         rts
 +       inc jt
         sta t4                  ; lines down this frame
-        lda frame               ; across on the frames he walks on
-        lsr
-        bcs +
+        bit mvok                ; across on the frames he walks on
+        bpl +
         lda jdx
         jsr move_x
 +       lda t4
         bmi .up
         beq .r2
--       inc oy                  ; down a line at a time: off a lift he isn't on a
+.down   inc oy                  ; down a line at a time: off a lift he isn't on a
         inc fallen              ; floor's line (a multiple of 8), and a bigger
         jsr jm_support          ; step could pass it
         bcs land
         dec t4
-        bne -
+        bne .down
 .r2     rts
 .up     clc
         adc oy
@@ -913,20 +940,18 @@ jm_jump lda jdx                 ; straight up so far: a direction pressed just
         rts
 
 jm_climb
-        lda frame
-        lsr
-        bcs .cr
-        lda joy
+        lda joy                 ; stick level: back to walking if he's on a floor
+        and #J_UP | J_DOWN      ; (a touch of up or down by a ladder shouldn't
+        beq .chk                ; leave him stuck in the climb pose)
+        bit mvok
+        bpl .cr
         and #J_UP
-        beq +
+        beq .dn
         jsr can_up
-        bcc +
+        bcc .cr
         dec oy
         bcs .anim
-+       lda joy
-        and #J_DOWN
-        beq .cr
-        jsr can_down
+.dn     jsr can_down
         bcc .cr
         inc oy
 .anim   lda oy
@@ -935,7 +960,7 @@ jm_climb
         and #1
         ora #SPR_CLIMB          ; and its mirror, every 4 lines
         sta ospr
-        jsr supported           ; a step that lands him on a floor ends the climb
+.chk    jsr supported           ; a step that lands him on a floor ends the climb
         bcc .cr
         lda #JS_WALK
         sta jstate
@@ -944,6 +969,7 @@ jm_climb
 ; A = jump direction ($01, $ff, or 0 for straight up); he turns to face it.
 set_jdx sta jdx
         beq +
+set_face                        ; A = $01 / $ff: face that way
         asl                     ; left sets C
         lda #0
         rol
@@ -955,16 +981,14 @@ jm_walk jsr jm_support
         bcs +
         lda #JS_FALL
         sta jstate
-        lda #0
-        sta fallen
+        stx fallen              ; X = 0 (jm_support)
         rts
 +       jsr rivet_track
         lda supk
         cmp #K_CONV
         bne +
-        lda #1                  ; frames he can walk on: running against it stands still
-        jsr pace
-        bne +
+        bit hmv + G_BELT        ; frames it carries him: running against it stands still
+        bpl +
         jsr belt_dir
         jsr move_x
 +       lda hamt
@@ -974,9 +998,8 @@ jm_walk jsr jm_support
         beq .nofire
         lda #JS_JUMP
         sta jstate
-        lda #0
-        sta jt
-        sta fallen
+        stx jt                  ; X = 0
+        stx fallen
         lda face                ; not mid-stride
         sta ospr
         jsr joy_dx
@@ -1010,16 +1033,12 @@ jm_walk jsr jm_support
         lda t4
         sta ox
         rts
-.horiz  lda frame
-        lsr
-        bcs .r3
+.horiz  bit mvok
+        bpl .r3
         jsr joy_dx
         beq .still
         pha
-        asl                     ; left sets C
-        lda #0
-        rol
-        sta face
+        jsr set_face
         pla
         jsr move_x
         lda ox                  ; running: Jumpman B every other 2 fat pixels
@@ -1038,7 +1057,15 @@ jm_walk jsr jm_support
 !zone jmsup
 jm_support
         ldx #0
+        dec ox                  ; on the map if either edge is: fat pixel 0
+        dec ox                  ; (supported looks at ox + 2)
         jsr supported
+        inc ox                  ; inc and dec leave C alone
+        inc ox
+        bcs .r
+        inc ox                  ; or fat pixel 3
+        jsr supported
+        dec ox
         bcs .r
         lda flags
         and #4
@@ -1053,9 +1080,8 @@ jm_support
         bcs .n
         lda oy,y
         sec
-        sbc #8
+        sbc #8                  ; (cars stay below line 8: C stays set)
         sta t1
-        sec
         sbc oy
         clc
         adc #1
@@ -1067,12 +1093,9 @@ jm_support
         sta supk
         lda odir,y
         bpl +
-        lda car_top-2,y
-        clc
-        adc #6
+        lda #CAR_TOP + 6
         cmp oy,y
-        bcc +
-        jmp die
+        bcs die
 +       sec
         rts
 .n      dey
@@ -1186,9 +1209,8 @@ update_objects
 
 !zone pie
 ; Pies ride the belts and drop off the end.
-upd_pie lda #1
-        jsr pace
-        bne .r
+upd_pie bit hmv + G_BELT
+        bpl .r
         jsr supported
         bcc kill_obj
         lda supk
@@ -1204,14 +1226,6 @@ kill_obj
         sta otype,x
         rts
 
-; A = frame mask at full speed -> Z set when the object moves this frame.
-; The first time round the four screens it moves half as often.
-pace    ldy loop
-        bne +
-        sec
-        rol
-+       and frame
-        rts
 
 ; Elevator cars: a step every other frame, back to the other end of the rope
 ; when they get to the end.
@@ -1224,24 +1238,21 @@ upd_car lda frame
         sta oy,x
         ldy odir,x
         bmi .up
-        cmp car_bot-2,x
+        cmp #CAR_BOT + 1
         bcc .r
-        beq .r
-        lda car_top-2,x
-        sta oy,x
-        rts
-.up     cmp car_top-2,x
+        lda #CAR_TOP
+        bne .set
+.up     cmp #CAR_TOP
         bcs .r
-        lda car_bot-2,x
-        sta oy,x
+        lda #CAR_BOT
+.set    sta oy,x
         rts
 
 ; Fireballs wander the floors and now and then take a ladder (ost = 1 down, $ff up).
 !zone fire
 upd_fire
-        lda #1
-        jsr pace
-        bne .r
+        bit hmv + G_FIRE
+        bpl .r
         lda ost,x
         beq .walk
         clc
@@ -1278,7 +1289,8 @@ upd_fire
         sec
         sbc odir,x
         sta ox,x
-.turn   lda odir,x
+.turn
+turn    lda odir,x              ; X = object: turn it round
         eor #$fe
         sta odir,x
 .r      rts
@@ -1288,9 +1300,8 @@ upd_fire
 ; drum lights a fireball.
 !zone barrel
 upd_barrel
-        lda #0
-        jsr pace
-        bne .r
+        bit hmv + G_BARREL
+        bpl .r
         lda ost,x
         beq .roll
         inc oy,x
@@ -1301,9 +1312,7 @@ upd_barrel
         bcc .r
         lda #0
         sta ost,x
-        lda odir,x
-        eor #$fe
-        sta odir,x
+        beq turn
 .r      rts
 .roll   lda ox,x
         and #4
@@ -1331,9 +1340,18 @@ upd_barrel
         beq .drum
         jsr can_down
         bcc .move
-        jsr rnd
-        and #3
-        beq .down
+        ldy #3 * G_N - (G_LAD - G_JM)   ; the base chance, after the table
+        lda oy                  ; Jumpman above it, or behind it the way it
+        cmp oy,x                ; rolls: this lap's chance (the Gameplay tab)
+        bcc .aim
+        lda ox                  ; (C set)
+        sbc ox,x
+        eor odir,x
+        bpl +
+.aim    ldy loop
++       jsr rnd                 ; keeps Y
+        cmp spd_tab + G_LAD - G_JM,y
+        bcc .down
 .move   lda odir,x
         jsr move_x
         bcs .kill
@@ -1347,9 +1365,8 @@ upd_barrel
 ; straight down through everything when one lands with no floor under it.
 !zone spring
 upd_spring
-        lda #0
-        jsr pace
-        bne .r
+        bit hmv + G_SPRING
+        bpl .r
         lda ost,x
         bmi .fall
         cmp #12
@@ -1364,8 +1381,11 @@ upd_spring
         bcs .kill
         lda #SPR_SPRING
         bne .next
-.ground bne .sq                 ; just landed: still a floor under it?
-        jsr supported
+.ground bne .sq                 ; just landed: still a floor under its left
+        lda ox,x                ; fat pixel? (so it drops before reaching the
+        lsr                     ; ladder at the end of the floor)
+        lsr
+        jsr sup_col
         bcc .drop
 .sq     lda #SPR_SPRING_SQ      ; squashed on the ground for 4 frames
 .next   sta ospr,x
@@ -1430,8 +1450,8 @@ new_fire
         lda #T_FIRE
         jsr alloc
         bcc +
-        lda frame
-        lsr
+        lda ox                  ; the side away from Jumpman: entry 0 (on the
+        cmp #38                 ; right) if he's on the left half, else entry 1
         lda scrn
         rol
         tay
@@ -1504,15 +1524,15 @@ spawn   lda flags
         ldy #1
         jsr alloc
         bcc .nospr
-        ldy scrn
-        lda scr_spring_x,y
+        jsr rnd                 ; a few fat pixels along from the ape's right,
+        and #7                  ; so it doesn't always fall down the same column
+        adc #SPRING_X           ; (rnd clears the carry: 0-7)
         sta ox,x
-        lda scr_spring_y,y
+        lda #SPRING_Y
         sta oy,x
 .nospr  dec fbt                 ; and a fireball every 256 frames
-        bne .r2
+        bne .r
         jmp new_fire
-.r2     rts
 
 ; ---------- collisions ----------
 !zone collide
@@ -1535,10 +1555,8 @@ collide ldx #NOBJ-1
         bcs .n
 .smash  jsr kill_obj
         lda #$03                ; 30
-        jsr add_score
-        lda #SFX_SMASH
-        jsr sfx
-        jmp .n
+        ldy #SFX_SMASH
+        bne .pts
 .jump   lda jstate              ; jumped over it?
         cmp #JS_JUMP
         bne .n
@@ -1558,8 +1576,9 @@ collide ldx #NOBJ-1
         bcs .n
         inc osc,x
         lda #$01                ; 10
-        jsr add_score
-        lda #SFX_SCORE
+        ldy #SFX_SCORE
+.pts    jsr add_score           ; keeps X and Y
+        tya
         jsr sfx
 .n      dex
         cpx #2
@@ -1726,8 +1745,8 @@ init    sei
         sta $9122               ; joystick right (VIA2 PB7) as input
         inx
         txa
--       sta 0,x                 ; clear zero page and page 2
-        sta $0200,x
+-       sta 0,x                 ; clear zero page
+        sta P2 - $100,x         ; and page 2 below its code (the page 3 block starts in it)
         inx
         bne -
         sta $9113               ; VIA1 port A all input
@@ -1817,27 +1836,6 @@ vic_init
 
 ; ---------- staged in screen RAM; init copies these down before the screen is cleared ----------
 * = SCREEN
-LOW = $0300                     ; KERNAL vectors live here, but the KERNAL is off
-low_load
-!pseudopc LOW {
-low_start
-!source "gen/data.a"
-;             jump die  win  pick smash score
-sfx_r   !byte 2,   3,   1,   2,   3,    2
-sfx_v   !byte $c0, $f8, $c8, $e0, $e8,  $e8
-sfx_s   !byte 2,   $ff, 1,   1,   $fe,  1
-sfx_l   !byte 12,  90,  50,  14,  10,   8
-
-; The jump, a byte a frame: lines down (negative is up), $80 to end; then
-; falling, 2 lines a frame. Across: a fat pixel every other frame, as walking.
-; Edited in the editor's Jump tab (screens.json "jump").
-jump_tab
-        !source "gen/jump.a"    ; the editor's Jump tab
-low_end
-}
-LOW_SIZE = low_end - low_start
-!if LOW_SIZE > 255 | LOW_SIZE = 0 { !error "page 3 block is ", LOW_SIZE, " bytes" }
-
 p2_load
 !pseudopc P2 {
 p2_start
@@ -1862,8 +1860,6 @@ setup_screen
         lda #SET_A
         jsr start_set
         ldx scrn
-        lda scr_flags,x
-        sta flags
         lda scr_dl_lo,x
         sta dl
         lda scr_dl_hi,x
@@ -1872,15 +1868,31 @@ setup_screen
         sta rivleft
         lda #$50                ; 500
         sta bonus
+        lda #SPAWN_WAIT         ; the first hazards come a second in
+        sta spawnt
+        sta fbt
+        sta sprt
         lda #T_JM
         sta otype
         lda scr_start_x,x
         sta ox
         lda scr_start_y,x
         sta oy
-        lda flags
+        lda scr_flags,x
+        sta flags
         and #4
-        beq .dec
+        beq setup_done          ; else on into the page 3 block
+
+p2_end
+}
+P2_SIZE = p2_end - p2_start
+
+LOW = p2_end                    ; page 3's KERNAL vectors are free: the KERNAL is off
+low_load
+!pseudopc LOW {
+low_start
+!zone setup_cars                ; the end of setup_screen, which runs on from page 2
+setup_cars
         ldx #NCARS-1
 -       lda #T_CAR
         sta otype+2,x
@@ -1893,12 +1905,26 @@ setup_screen
         sta odir+2,x
         dex
         bpl -
-.dec    jmp decode              ; in page 1
+setup_done
+        jmp decode              ; in page 1
+!source "gen/data.a"
+;             jump die  win  pick smash score
+sfx_r   !byte 2,   3,   1,   2,   3,    2
+sfx_v   !byte $c0, $f8, $c8, $e0, $e8,  $e8
+sfx_s   !byte 2,   $ff, 1,   1,   $fe,  1
+sfx_l   !byte 12,  90,  50,  14,  10,   8
 
-p2_end
+; The jump, a byte a frame: lines down (negative is up), $80 to end; then
+; falling, 2 lines a frame. Across: a fat pixel on the frames he'd walk on.
+; Edited in the editor's Gameplay tab (screens.json "jump": the rise, the hang,
+; and the build mirrors the rise for the way down).
+jump_tab
+        !source "gen/jump.a"    ; the editor's Gameplay tab
+low_end
 }
-P2_SIZE = p2_end - p2_start
-!if p2_end > $0300 { !error "the page 2 code is ", p2_end - $0300, " bytes too big" }
+LOW_SIZE = low_end - low_start
+!if LOW_SIZE > 255 | LOW_SIZE = 0 { !error "page 3 block is ", LOW_SIZE, " bytes" }
+!if low_end > $0400 { !error "the page 2 and 3 blocks run ", low_end - $0400, " bytes past $0400" }
 
 p1_load
 !pseudopc P1 {
@@ -2013,5 +2039,5 @@ p1_end
 P1_SIZE = p1_end - p1_start
 !if p1_end > P1_TOP { !error "the page 1 code is ", p1_end - P1_TOP, " bytes too big" }
 
-!if * > $2000 { !error "the staged blocks run past screen RAM" }
-!warn "free: page 3 ", 256 - LOW_SIZE, ", page 2 ", $0300 - p2_end, ", page 1 ", P1_TOP - p1_end, ", staging ", $2000 - *
+!if * > $2000 { !error "the staged blocks run past screen RAM by ", * - $2000, " bytes: a longer jump (Gameplay tab) costs a byte a frame" }
+!warn "free: page 3 ", 256 - LOW_SIZE, ", pages 2-3 ", $0400 - low_end, ", page 1 ", P1_TOP - p1_end, ", staging ", $2000 - *

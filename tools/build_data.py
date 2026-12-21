@@ -35,6 +35,9 @@ PLACEHOLDER = {"spring": "33333333 00003300 00330000 00003300 00330000 00003300 
 HUD_POS = [(x, 0) for x in range(5)] + [(x, y) for x in (17, 18, 19) for y in (0, 1)]
 SPAWN = "jumpman"     # this tile on a screen marks where Jumpman starts; it isn't drawn
 FIRE_START = {3: (6, 9)}   # screen: the cell its fireballs start in, in place of the computed spots
+# screen: (cell used when Jumpman is on the left, cell when he's on the right), in place of the computed spots
+FIRE_SIDES = {4: ((15, 6), (4, 6))}
+SPRING_SPREAD = 7     # the spring starts 0 to this many fat pixels right of the ape (game.asm: rnd & 7)
 HEART = "heart"       # drawn at Pauline's top right when the screen is won
 
 
@@ -182,17 +185,94 @@ def decode_drawlist(data):
     return {k: v for k, v in cells.items() if v}
 
 
-# The jump, lines down a frame (negative is up); the editor's Jump tab edits it.
-DEFAULT_JUMP = [-2] * 2 + [-1] * 8 + [0] * 4 + [1] * 8 + [2] * 2
+# The jump (the editor's Gameplay tab): "rise" is lines up each frame, "hang" the frames
+# at the top, and the way down mirrors the rise. "every": he moves a fat pixel
+# every that many frames, walking, climbing and across in a jump (2 = every other).
+DEFAULT_JUMP = {"rise": [2, 2] + [1] * 8, "hang": 4, "every": 2}
+
+
+def jump_spec(doc):
+    j = doc.get("jump", DEFAULT_JUMP)
+    if isinstance(j, list):     # older files: the whole curve, lines down a frame (or [dy, dx])
+        dys = [t[0] if isinstance(t, list) else t for t in j]
+        rise = []
+        while dys and dys[0] < 0:
+            rise.append(-dys.pop(0))
+        hang = 0
+        while dys and dys[0] == 0:
+            dys.pop(0)
+            hang += 1
+        j = {"rise": rise, "hang": hang, "every": 2}
+    rise, hang, every = j.get("rise"), j.get("hang", 0), j.get("every", 2)
+    if (not isinstance(rise, list) or not 1 <= len(rise) <= 32 or any(not isinstance(v, int) or not 1 <= v <= 8 for v in rise)
+            or not isinstance(hang, int) or not 0 <= hang <= 32 or not isinstance(every, (int, float)) or not 1 <= every <= 8):
+        fail("bad jump in screens.json (rise: 1-32 steps of 1-8 lines, hang: 0-32 frames, every: 1-8)")
+    return rise, hang, every
 
 
 def jump_table(doc):
-    jump = [t[0] if isinstance(t, list) else t for t in doc.get("jump", DEFAULT_JUMP)]   # older files: [dy, dx]
-    if not jump or len(jump) > 64 or any(dy not in range(-8, 9) for dy in jump):
-        fail("bad jump table in screens.json")
-    return ["; the jump, lines down a frame, from screens.json (see jump_tab in game.asm)"] + \
-        [f"        !byte {dy & 255:3}             ; tick {i:2}: {dy}" for i, dy in enumerate(jump)] + \
+    rise, hang, every = jump_spec(doc)
+    curve = [-v for v in rise] + [0] * hang + rise[::-1]
+    return ["; the jump, lines down a frame, from screens.json (see jump_tab in game.asm)",
+            f"; rise {rise}, hang {hang}, then the rise mirrored"] + \
+        [f"        !byte {dy & 255:3}             ; tick {i:2}: {dy}" for i, dy in enumerate(curve)] + \
         ["        !byte $80               ; end"]
+
+
+def move_speed(every):
+    """Added to an 8-bit sum every frame; it moves on the frames that carries: 256 / every."""
+    return min(255, round(256 / every))
+
+
+DEFAULT_MAXFALL = 21     # lines of drop that kill (the editor's Gameplay tab)
+
+
+def max_fall(doc):
+    v = doc.get("maxfall", DEFAULT_MAXFALL)
+    if not isinstance(v, int) or not 1 <= v <= 200:
+        fail("bad maxfall in screens.json (1-200 lines)")
+    return v
+
+
+# Hazards (the editor's Gameplay tab): "every N frames" they move a step, on the
+# 1st, 2nd and 3rd-and-later times round the four screens.
+SPEED_GROUPS = ("barrel", "fire", "belt", "spring")    # game.asm G_BARREL, G_FIRE, G_BELT, G_SPRING
+DEFAULT_SPEEDS = {"barrel": [2, 1, 1], "fire": [4, 2, 2], "belt": [4, 2, 2], "spring": [2, 1, 1]}
+
+
+# A barrel at a ladder down takes it this often (percent): "aimed" per lap when
+# Jumpman is above it or behind it the way it rolls, "base" otherwise.
+DEFAULT_LADDER = {"base": 25, "aimed": [50, 50, 75]}
+
+
+def chance(pc):
+    """rnd gives 1-255; the game takes the ladder when rnd < this."""
+    return min(255, round(pc * 255 / 100))
+
+
+def ladder_spec(doc):
+    lad = {**DEFAULT_LADDER, **doc.get("ladder", {})}
+    base, aimed = lad["base"], lad["aimed"]
+    if (not isinstance(base, (int, float)) or not 0 <= base <= 100 or not isinstance(aimed, list) or len(aimed) != 3
+            or any(not isinstance(v, (int, float)) or not 0 <= v <= 100 for v in aimed)):
+        fail("bad ladder chances in screens.json (base and three laps, 0-100 percent)")
+    return base, aimed
+
+
+def speed_table(doc):
+    sp = {**DEFAULT_SPEEDS, **doc.get("speeds", {})}
+    base, aimed = ladder_spec(doc)
+    every = jump_spec(doc)[2]
+    rows = []
+    for lap in range(3):
+        for g in SPEED_GROUPS:
+            v = sp[g]
+            if not isinstance(v, list) or len(v) != 3 or any(not isinstance(e, (int, float)) or not 1 <= e <= 8 for e in v):
+                fail(f"bad speeds for {g} in screens.json (three laps, every 1-8 frames)")
+            rows.append(move_speed(v[lap]))
+        rows.append(move_speed(every))              # G_JM: the same every lap
+        rows.append(chance(aimed[lap]))             # G_LAD
+    return rows + [chance(base)]
 
 
 TITLE_TEXT = [(x, 23) for x in range(5, 15)]    # where the game prints PRESS FIRE
@@ -224,6 +304,19 @@ def title_list(title, tiles, code_of, apes, ape_code):
     if decode_drawlist(dl) != cells:
         fail("title: draw list round trip failed")
     return dl
+
+
+# Fireballs on a screen at once (the editor's Gameplay tab); by default one on the
+# elevator screen (it has the spring) and two elsewhere.
+DEFAULT_FIRES = [2, 2, 1, 2]
+NOBJ = 10        # game.asm: 0 Jumpman, 1 hammer, the rest hazards and cars
+
+
+def fire_counts(doc):
+    v = doc.get("fires", DEFAULT_FIRES)
+    if not isinstance(v, list) or len(v) != 4 or any(not isinstance(n, int) or not 0 <= n <= 8 for n in v):
+        fail("bad fires in screens.json (four screens, 0-8 each)")
+    return v
 
 
 def main():
@@ -364,6 +457,13 @@ def main():
             if kind_at(fx, fy + 1) not in ("floor", "conveyor", "rivet"):
                 fail(f"screen {si + 1}: no floor under the fireball start {fx},{fy}")
             spawn = [(fx * 4, fy * 8)] * 2
+        # new_fire: entry 0 when Jumpman is on the left half, so put the right-hand point first
+        spawn = sorted(spawn, key=lambda p: -p[0])
+        if si + 1 in FIRE_SIDES:
+            for fx, fy in FIRE_SIDES[si + 1]:
+                if kind_at(fx, fy + 1) not in ("floor", "conveyor", "rivet"):
+                    fail(f"screen {si + 1}: no floor under the fireball start {fx},{fy}")
+            spawn = [(fx * 4, fy * 8) for fx, fy in FIRE_SIDES[si + 1]]
         if kind_at(start[0], start[1] + 1) not in ("floor", "conveyor", "rivet"):
             fail(f"screen {si + 1}: no floor under the start position")
         goal = [p for p in grid if kind_at(*p) == "goal"]
@@ -387,10 +487,12 @@ def main():
                 fail(f"screen {si + 1}: the spring needs an ape to come from")
             a = s["apes"][0]
             w, h = apes[a["id"]]["w"], apes[a["id"]]["h"]
-            if kind_at(a["x"] + w, a["y"] + h) not in ("floor", "conveyor", "rivet"):
-                fail(f"screen {si + 1}: no floor at the ape's right for the spring to start on")
+            for dx in range(SPRING_SPREAD // 4 + 2):   # it starts up to SPRING_SPREAD fat pixels along
+                if kind_at(a["x"] + w + dx, a["y"] + h) not in ("floor", "conveyor", "rivet"):
+                    fail(f"screen {si + 1}: the spring starts up to {SPRING_SPREAD} fat pixels right of the ape; "
+                         f"it needs floor under cells {a['x'] + w}-{a['x'] + w + SPRING_SPREAD // 4 + 1}")
             spring_x, spring_y = (a["x"] + w) * 4, (a["y"] + h - 1) * 8
-        recs.append(dict(paul_x=gx * 4, fires=1 if ropes else 2, rsv=(6 if hammer else 4) - 1, spring_x=spring_x, spring_y=spring_y,
+        recs.append(dict(paul_x=gx * 4, fires=fire_counts(doc)[si], rsv=(6 if hammer else 4) - 1, spring_x=spring_x, spring_y=spring_y,
                          dl=dl, flags=flags, rivets=rivets, belts=belts, ropes=ropes, spawn=spawn,
                          start_x=start[0] * 4, start_y=start[1] * 8, goal_y=goal_y,
                          heart=0x1E00 + (gy - 1) * COLS + gx + 1,
@@ -417,8 +519,12 @@ def main():
         f = r["flags"]
         cells = 2 * (r["fires"] + (3 if f & 1 else 0) + (4 if f & 2 else 0)
                      + (2 * len(r["ropes"]) if f & 4 else 0)) + (4 if f & 4 else 0) + r["rsv"] + 1
+        slots = r["fires"] + (3 if f & 1 else 0) + (4 if f & 2 else 0) + (2 * len(r["ropes"]) + 1 if f & 4 else 0)
+        if slots > NOBJ - 2:
+            fail(f"screen {i + 1} can need {slots} hazard slots; there are {NOBJ - 2} (fewer fireballs in the Gameplay tab)")
         if cells > half:
-            fail(f"screen {i + 1} can need {cells} sprite chars a frame; there are {half}")
+            fail(f"screen {i + 1} can need {cells} sprite chars a frame; there are {half} "
+                 f"(fewer fireballs in the Gameplay tab: each takes 2)")
     ropes = rs["ropes"] if rs else []
     if len(belts) > 8 or len(ropes) > 2:
         fail("at most 8 belts and 2 elevator ropes")
@@ -434,7 +540,11 @@ def main():
     os.makedirs(os.path.join(ROOT, "gen"), exist_ok=True)
     head = "; generated by tools/build_data.py from screens.json - do not edit"
     by = lambda v: "!byte " + ",".join("$%02x" % b for b in v)
-    consts = [head, f"DYN_BASE = {dyn_base}", f"BORDER = {border}", f"AUX = {aux}",
+    springs = [r for r in recs if r["ropes"]]
+    if len(springs) > 1:
+        fail("only one screen can have elevators: the game keeps one spring start")
+    consts = [head, f"SPRING_X = {springs[0]['spring_x'] if springs else 0}", f"SPRING_Y = {springs[0]['spring_y'] if springs else 0}",
+              f"DYN_BASE = {dyn_base}", f"BORDER = {border}", f"AUX = {aux}", f"MAXFALL = {max_fall(doc)}", 
               f"NBELTS = {len(belts)}", f"NCARS = {len(cars)}", f"NRIVETS = {vs['rivets'] if vs else 0}",
               f"BAR_X = {brec['ape_x'] if brec else 0}", f"BAR_Y = {brec['ape_y'] if brec else 0}",
               f"HEART = {code_of[heart]}", f"HEART_COL = {glyphs[code_of[heart]][1]}"]
@@ -445,7 +555,7 @@ def main():
     L += ["spr_data"] + [by(d) + f"   ; {lab}" for lab, d, _ in sprites]
     L += ["spr_col", by([c for _, _, c in sprites])]
     T = [head]
-    for key in ("flags", "start_x", "start_y", "goal_y", "fires", "rsv", "spring_x", "spring_y"):
+    for key in ("flags", "start_x", "start_y", "goal_y", "fires", "rsv"):
         T += [f"scr_{key}", by([r[key] for r in recs])]
     if any(r["heart"] >> 8 != 0x1E for r in recs):
         fail("Pauline must be in the top half of the screen (the heart's address is assumed to be $1Exx)")
@@ -460,8 +570,12 @@ def main():
           "belt_c1", by([x1 for _, _, x1 in belts] or [0]),
           "belt_flip", by([0 if i % 2 == 0 else 0xFE for i in range(len(belts))] or [0]),
           "pie_belt", by(pie_belt)]
-    for j, name in enumerate(("car_x", "car_y", "car_dir", "car_top", "car_bot")):
+    for j, name in enumerate(("car_x", "car_y", "car_dir")):
         T += [name, by([c[j] for c in cars] or [0])]     # page 3
+    if len({(c[3], c[4]) for c in cars}) > 1:
+        fail("the elevator ropes must all run between the same two rows (the game keeps one top and one bottom)")
+    consts += [f"CAR_TOP = {cars[0][3] if cars else 0}", f"CAR_BOT = {cars[0][4] if cars else 0}"]
+    L += ["spd_tab", by(speed_table(doc)) + "   ; per lap: barrels, fireballs, belts, spring, Jumpman, ladder when aimed; then the base ladder chance"]
     L += ["scr_paul_x", by([r["paul_x"] for r in recs])]   # he turns to her when the screen is won
     lists = [head] + [f"dl{i}  " + by(r["dl"]) for i, r in enumerate(recs)]
     title_dl = title_list(title, tiles, code_of, apes, ape_code)

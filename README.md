@@ -86,8 +86,9 @@ this folder.
   bottom row clear, since PRESS FIRE goes there.
 - **Tiles:** draw the 8×8 tiles and sprites, and set what each tile does:
   floor, ladder, conveyor, hazard and so on.
-- **Jump:** edit the jump one frame at a time, with previews of it over a
-  barrel, across a gap, and onto a step up or down.
+- **Gameplay:** Jumpman's speed, and how fast barrels, fireballs and belts
+  go on each lap. The jump is set as a rise, a hang time and a mirrored fall,
+  with previews of it over a barrel, across a gap, and onto a step up or down.
 
 Run `build.bat` after saving.
 
