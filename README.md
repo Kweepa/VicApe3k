@@ -81,7 +81,9 @@ Open `editor.html` in Chrome or Edge. It saves straight to `screens.json` in
 this folder.
 
 - **Screens:** paint tiles and place the ape. Colours show what the VIC can
-  really display.
+  really display. The fifth screen, **Title**, is the title screen. It can
+  only use tiles the four game screens already use. Keep the middle of its
+  bottom row clear, since PRESS FIRE goes there.
 - **Tiles:** draw the 8×8 tiles and sprites, and set what each tile does:
   floor, ladder, conveyor, hazard and so on.
 - **Jump:** edit the jump one frame at a time, with previews of it over a

@@ -826,7 +826,7 @@ update_jumpman
         bne .take
 +       cmp #K_ITEM
         bne +
-        lda #$30
+        lda #$03                ; 30
         jsr add_score
 .take   jsr remove_cell
         lda #SFX_PICK
@@ -1097,7 +1097,7 @@ rivet_track
         jsr remove_cell
         lda #0
         sta rivpos+1
-        lda #$10
+        lda #$01                ; 10
         jsr add_score
         lda #SFX_SCORE
         jsr sfx
@@ -1531,7 +1531,7 @@ collide ldx #NOBJ-1
         jsr overlap
         bcs .n
 .smash  jsr kill_obj
-        lda #$30
+        lda #$03                ; 30
         jsr add_score
         lda #SFX_SMASH
         jsr sfx
@@ -1554,7 +1554,7 @@ collide ldx #NOBJ-1
         cmp #24
         bcs .n
         inc osc,x
-        lda #$10
+        lda #$01                ; 10
         jsr add_score
         lda #SFX_SCORE
         jsr sfx
@@ -1761,13 +1761,56 @@ init    sei
         sta seed
         lda #>CHARS
         sta gp2+1
+!if DEBUG = 0 {                 ; (test runs go straight in: their scripts never press fire)
+; ---------- the title: the editor's fifth screen, shown once. All of this
+; becomes sprite characters as soon as the game starts.
+        ldx #240
+-       lda #0
+        sta SCREEN-1,x
+        sta SCREEN+239,x
+        sta COLOUR-1,x
+        sta COLOUR+239,x
+        dex
+        bne -
+        lda #<title_dl
+        sta dl
+        lda #>title_dl
+        sta dl+1
+        jsr decode
+.title  lda $9004
+        cmp #RASTER
+        bne .title
+        inc frame
+        jsr rnd                 ; however long they wait stirs the dice
+        jsr read_joy
+        ldx #9
+-       lda press_txt,x
+        sta SCREEN + PRESS_POS,x
+        lda frame               ; flashes: white, then black on black
+        and #$20
+        beq +
+        lda #1
++       sta COLOUR + PRESS_POS,x
+        dex
+        bpl -
+        lda jnew
+        and #J_FIRE
+        beq .title
+}
         jmp new_game
+
+PRESS_POS = 23 * 20 + 5         ; bottom row, centred (TITLE_TEXT in build_data.py)
+!if DEBUG = 0 {
+press_txt !scrxor $80, "press fire"
+!source "gen/title.a"
+}
 
 vic_init
         !byte $0e, $24, $94, $30, 0, $ff, 0, 0, 0, 0, 0, 0, 0, 0
         !byte AUX << 4 | $0f, BORDER | $08
 
-!if * > SCREEN { !error "start-up code runs past the sprite characters" }
+!if * > SCREEN { !error "start-up code and the title run past the sprite characters by ", * - SCREEN, " bytes: simplify the title screen" }
+!if DEBUG = 0 { !warn "free for the title screen's draw list: ", SCREEN - * }
 
 ; ---------- staged in screen RAM; init copies these down before the screen is cleared ----------
 * = SCREEN

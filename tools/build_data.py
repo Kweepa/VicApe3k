@@ -195,6 +195,37 @@ def jump_table(doc):
         ["        !byte $80               ; end"]
 
 
+TITLE_TEXT = [(x, 23) for x in range(5, 15)]    # where the game prints PRESS FIRE
+
+
+def title_list(title, tiles, code_of, apes, ape_code):
+    """The title screen's draw list. It can only use characters the game screens already have."""
+    if title is None:
+        return [0xFF]
+    cells = {}
+    for i, v in enumerate(title["cells"]):
+        if not v or tiles[v & 63]["name"].lower() == SPAWN:
+            continue
+        if v & 192:
+            fail("the title has a flipped tile; the game can't show those")
+        if v & 63 not in code_of:
+            fail(f"the title uses tile {tiles[v & 63]['name']}, which no game screen uses; "
+                 "every character is spoken for, so the title can only reuse game tiles")
+        cells[(i % COLS, i // COLS)] = code_of[v & 63]
+    for a in title["apes"]:
+        for x, y, key, px in ape_cells(a, apes[a["id"]]):
+            if key not in ape_code:
+                fail("the title's ape isn't one of the game screens' apes (same ape, same way round)")
+            cells[(x, y)] = ape_code[key]
+    hidden = [p for p in TITLE_TEXT if p in cells]
+    if hidden:
+        print(f"note: PRESS FIRE covers title cells {hidden}")
+    dl = encode_drawlist(cells)
+    if decode_drawlist(dl) != cells:
+        fail("title: draw list round trip failed")
+    return dl
+
+
 def main():
     doc = json.load(open(os.path.join(ROOT, "screens.json"), encoding="utf-8"))
     if (doc["cols"], doc["rows"]) != (COLS, ROWS):
@@ -207,10 +238,12 @@ def main():
     screens = doc["screens"]
     for s in screens:
         s["cells"] = [v for row in s["cells"] for v in row]
+    title = screens[4] if len(screens) > 4 else None    # the fifth: the title, shown once at power-on
+    screens = screens[:4]
     border, aux = screens[0]["border"], screens[0]["aux"]
-    for i, s in enumerate(screens):
+    for i, s in enumerate(screens + [title] if title else screens):
         if (s["border"], s["aux"]) != (border, aux):
-            fail(f"screen {i + 1} has a different border/aux; tile glyphs are shared, so all four must match")
+            fail(f"{'the title' if i == 4 else f'screen {i + 1}'} has a different border/aux; tile glyphs are shared, so all must match")
 
     # ---- character set
     glyphs = [([0] * 8, 0, 0, "blank")]                       # (bytes, colour, kind, label)
@@ -431,13 +464,16 @@ def main():
         T += [name, by([c[j] for c in cars] or [0])]     # page 3
     L += ["scr_paul_x", by([r["paul_x"] for r in recs])]   # he turns to her when the screen is won
     lists = [head] + [f"dl{i}  " + by(r["dl"]) for i, r in enumerate(recs)]
+    title_dl = title_list(title, tiles, code_of, apes, ape_code)
+    title_lines = [head, "title_dl " + by(title_dl)]
     chars = [head] + [by(d) + f"   ; {i} {lab}" for i, (d, _, _, lab) in enumerate(glyphs)]
     for name, lines in (("data.a", T), ("tables.a", L), ("consts.a", consts), ("lists.a", lists),
-                        ("chars.a", chars), ("jump.a", jump_table(doc))):
+                        ("chars.a", chars), ("jump.a", jump_table(doc)),
+                        ("title.a", title_lines)):
         with open(os.path.join(ROOT, "gen", name), "w", encoding="ascii", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
     print(f"chars {dyn_base} static, {64 - dyn_base} for sprites; draw lists "
-          + "/".join(str(len(r["dl"])) for r in recs) + f" = {sum(len(r['dl']) for r in recs)} bytes")
+          + "/".join(str(len(r["dl"])) for r in recs) + f" = {sum(len(r['dl']) for r in recs)} bytes; title {len(title_dl)}")
     for i, r in enumerate(recs):
         print(f"  screen {i + 1}: flags {r['flags']}, rivets {r['rivets']}, belts {len(r['belts'])}, ropes {len(r['ropes'])}, spawn {r['spawn']}")
 

@@ -23,7 +23,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   #tabs button { padding: 6px; font-weight: 600; }
-  #screens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #screens { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   #screens button { padding: 4px; text-align: center; }
   #screens canvas { display: block; width: 100%; aspect-ratio: 176 / 144; image-rendering: pixelated; margin-bottom: 2px; }
   #tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
@@ -292,7 +292,9 @@ const defaultTiles = () => Object.fromEntries(DEFAULT_TILES.map(t => [t.id, { na
 // The jump: lines down per frame, negative is up (read by tools/build_data.py).
 const DEFAULT_JUMP = [-2, -2, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2];
 const defaultJump = () => [...DEFAULT_JUMP];
-let state = { tiles: defaultTiles(), screens: [0, 1, 2, 3].map(newScreen), jump: defaultJump() };
+// Screens 1-4 are the game; the fifth is the title, shown once at power-on.
+const NSCREENS = 5, TITLE = 4;
+let state = { tiles: defaultTiles(), screens: Array.from({ length: NSCREENS }, newScreen), jump: defaultJump() };
 let cur = 0, undoStack = [], redoStack = [], tab = "screens";
 let tool = "paint", brush = { id: 1, ape: 0, flip: 0 }, pen = 2;
 let palRGB = toRGB(PALETTES["Mike (PAL)"]), hover = null, pixHover = null, action = null, note = "";
@@ -331,7 +333,7 @@ function serialise() {
 function deserialise(text) {
   const d = JSON.parse(text);
   if (d.format !== "vicape3k-1" && d.format !== "vicape3k-2") throw new Error("not a VicApe3k layout file");
-  if (!Array.isArray(d.screens) || d.screens.length !== 4) throw new Error("expected four screens");
+  if (!Array.isArray(d.screens) || d.screens.length < 4 || d.screens.length > NSCREENS) throw new Error("expected four screens and a title");
   if (d.rows === ROWS && Number.isInteger(d.cols) && d.cols > 0 && d.cols < COLS) {
     // narrower layout from an earlier version: centre it, blank columns either side
     const pad = (COLS - d.cols) >> 1;
@@ -373,6 +375,7 @@ function deserialise(text) {
     });
     return { border: int(s.border, 0, 7), aux: int(s.aux, 0, 15), cells, apes };
   });
+  while (screens.length < NSCREENS) screens.push({ ...newScreen(), border: screens[0].border, aux: screens[0].aux });   // files from before the title
   let jump = defaultJump();
   if (d.jump !== undefined) {
     if (!Array.isArray(d.jump) || !d.jump.length || d.jump.length > 64) throw new Error("bad jump table");
@@ -1099,9 +1102,10 @@ function addTile(parent, b) {
   parent.append(el);
 }
 function setup() {
-  for (let i = 0; i < 4; i++) {
-    const b = document.createElement("button"); b.append(document.createElement("canvas"), String(i + 1));
-    b.title = "Screen " + (i + 1); b.addEventListener("click", () => showScreen(i)); $("screens").append(b);
+  for (let i = 0; i < NSCREENS; i++) {
+    const b = document.createElement("button"); b.append(document.createElement("canvas"), i === TITLE ? "Title" : String(i + 1));
+    b.title = i === TITLE ? "Title screen, shown at power-on (5). Use tiles from the game screens; keep the bottom row's middle clear for PRESS FIRE"
+      : "Screen " + (i + 1); b.addEventListener("click", () => showScreen(i)); $("screens").append(b);
   }
   for (const a of APES) addTile($("apes"), { id: 0, ape: a.id, flip: 0 });
   for (const [which, n] of [["border", 8], ["aux", 16], ["pens", 16]]) for (let c = 0; c < n; c++) {
@@ -1156,7 +1160,7 @@ function setup() {
     else if (key === "j") setTab(tab === "jump" ? "screens" : "jump");
     else if (key === "t") setTab(tiles ? "screens" : "tiles");
     else if (tab === "jump") return;
-    else if (["1", "2", "3", "4"].includes(key)) showScreen(+key - 1);
+    else if (["1", "2", "3", "4", "5"].includes(key)) showScreen(+key - 1);
     else if (key === "x") tiles ? flipTile(FLIPX) : flip(FLIPX);
     else if (key === "y") tiles ? flipTile(FLIPY) : flip(FLIPY);
     else if (tiles && arrows[key]) { e.preventDefault(); shiftTile(...arrows[key]); }
