@@ -8,7 +8,9 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { display: flex; background: #202226; color: #dcdee2; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
-  body.screens [data-only="tiles"], body.tiles [data-only="screens"] { display: none !important; }
+  /* data-only lists the tabs an element shows on */
+  body.screens [data-only]:not([data-only~="screens"]), body.tiles [data-only]:not([data-only~="tiles"]),
+  body.jump [data-only]:not([data-only~="jump"]) { display: none !important; }
   #side { width: 326px; flex: none; height: 100%; overflow-y: auto; padding: 12px; background: #2a2d32; border-right: 1px solid #15161a; }
   section { margin-bottom: 14px; }
   h2 { font-size: 12px; font-weight: 600; color: #a3a8b2; margin: 0 0 6px; }
@@ -19,7 +21,7 @@
   button.on { background: #35527f; border-color: #8fb7ff; }
   button:disabled { opacity: .45; cursor: default; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  #tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   #tabs button { padding: 6px; font-weight: 600; }
   #screens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   #screens button { padding: 4px; text-align: center; }
@@ -54,14 +56,31 @@
   #tilePrev { display: block; width: 216px; height: 144px; image-rendering: pixelated; }
   .cap { color: #a3a8b2; margin: 4px 0 0; }
   #tileMsg { max-width: 600px; text-align: center; }
+  #jumpView { flex-direction: row; align-items: flex-start; justify-content: flex-start; gap: 24px; padding: 16px; overflow: auto; }
+  #jleft { flex: none; width: 270px; }
+  .jr { display: grid; grid-template-columns: 30px 56px 1fr 26px; gap: 6px; align-items: center; height: 26px; font-variant-numeric: tabular-nums; }
+  .jr.head { color: #a3a8b2; font-size: 12px; height: 20px; }
+  .jr input[type=number] { width: 56px; font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 1px 4px; }
+  .jr button { padding: 0 6px; height: 22px; }
+  .jr .h { position: relative; height: 14px; }
+  .jr .h i { position: absolute; top: 3px; height: 8px; background: #8fb7ff; border-radius: 2px; }
+  .jr .h span { position: absolute; right: 0; top: -3px; color: #a3a8b2; font-size: 11px; }
+  #jprev { display: grid; grid-template-columns: repeat(2, auto); gap: 18px 22px; margin-top: 10px; }
+  .pv h2 { margin-bottom: 4px; }
+  .pv canvas { display: block; image-rendering: pixelated; }
+  .pv .row { margin-top: 6px; }
+  .pv input[type=number] { width: 48px; font: inherit; color: inherit; background: #393d44; border: 1px solid #4a4f58; border-radius: 4px; padding: 1px 4px; }
+  .pv p { margin: 4px 0 0; max-width: 384px; color: #b9bec8; }
+  .pv p b { color: #dcdee2; }
+  .bad { color: #ff9b8f !important; }
 </style>
 </head>
 <body class="screens">
 <aside id="side">
   <section id="tabs">
-    <button id="tabScreens" title="T">Screens</button><button id="tabTiles" title="T">Tiles</button>
+    <button id="tabScreens" title="T">Screens</button><button id="tabTiles" title="T">Tiles</button><button id="tabJump" title="J">Jump</button>
   </section>
-  <section><h2>Screen</h2><div id="screens"></div></section>
+  <section data-only="screens tiles"><h2>Screen</h2><div id="screens"></div></section>
   <section data-only="screens">
     <h2>Tool</h2>
     <div class="row">
@@ -72,7 +91,7 @@
       <button id="flipY" title="Y">Flip Y</button>
     </div>
   </section>
-  <section>
+  <section data-only="screens tiles">
     <h2>Tiles</h2>
     <div id="tiles"></div>
     <div class="row" style="margin-top:6px">
@@ -82,7 +101,7 @@
     </div>
     <div id="apes" data-only="screens"></div>
   </section>
-  <section>
+  <section data-only="screens tiles">
     <h2>Colours for this screen</h2>
     <div class="row" id="border" style="gap:4px"><span class="lab">Border</span></div>
     <div class="row" id="aux" style="gap:4px;margin-top:6px"><span class="lab">Aux</span></div>
@@ -120,6 +139,7 @@
     <label>Name <input type="text" id="tileName" maxlength="40" spellcheck="false"></label>
     <button id="modeMulti" title="Fat pixels: black, border, aux and one colour of its own">Multicolour</button>
     <button id="modeHires" title="Thin pixels: black and one colour of its own">Hi-res</button>
+    <label title="What the tile does in the game">Behaviour <select id="tileKind"></select></label>
   </div>
   <div class="row" id="pens" style="gap:4px"></div>
   <div class="split">
@@ -133,6 +153,23 @@
     <button id="tClear">Clear</button>
   </div>
   <p id="tileMsg" class="msg" aria-live="polite"></p>
+</main>
+<main id="jumpView" data-only="jump">
+  <div id="jleft">
+    <h2>The jump, one row per frame (50 a second)</h2>
+    <p class="cap" style="margin:0 0 8px">Down: lines moved that frame, negative is up. Across, he moves a fat pixel every other frame, as when walking. When the rows run out he falls, 2 lines a frame.</p>
+    <div class="jr head"><span>Tick</span><span>Down</span><span>Height</span><span></span></div>
+    <div id="jrows"></div>
+    <div class="row" style="margin-top:8px"><button id="jAdd">Add tick</button><button id="jReset" title="The jump the game shipped with">Game default</button></div>
+    <p id="jSum" class="cap"></p>
+  </div>
+  <div>
+    <div class="row">
+      <label>Barrels <select id="jLap"><option value="0">First lap (half speed)</option><option value="1">Later laps (full speed)</option></select></label>
+      <label><input type="checkbox" id="jSlow"> Quarter speed</label>
+    </div>
+    <div id="jprev"></div>
+  </div>
 </main>
 <canvas id="ghost"></canvas>
 <input type="file" id="jsonFile" accept=".json" hidden>
@@ -244,8 +281,18 @@ const tileShowable = (id, border, aux) => showable(getPx(id), state.tiles[id].hi
 
 // ---------- state ----------
 const newScreen = () => ({ border: 2, aux: 7, cells: new Array(COLS * ROWS).fill(0), apes: [] });
-const defaultTiles = () => Object.fromEntries(DEFAULT_TILES.map(t => [t.id, { name: t.name, hires: t.hires, px: t.px }]));
-let state = { tiles: defaultTiles(), screens: [0, 1, 2, 3].map(newScreen) };
+// What a tile does in the game (read by tools/build_data.py).
+const KINDS = { decor: "Decoration", floor: "Floor", ladder: "Ladder", conveyor: "Conveyor belt", rivet: "Rivet",
+  hazard: "Hazard (kills)", hammer: "Hammer", item: "Item (points)", goal: "Pauline (goal)" };
+const KIND_BY_NAME = { "girder a": "floor", "girder b": "floor", "blue girder": "floor", "girder": "floor", "oil drum": "floor",
+  "conveyor end": "floor", "red girder": "conveyor", "ladder": "ladder", "rivet": "rivet", "fireball": "hazard",
+  "hammer": "hammer", "parasol": "item", "handbag": "item", "hat": "item", "pauline": "goal" };
+const defaultKind = name => KIND_BY_NAME[name.toLowerCase()] || "decor";
+const defaultTiles = () => Object.fromEntries(DEFAULT_TILES.map(t => [t.id, { name: t.name, hires: t.hires, px: t.px, kind: defaultKind(t.name) }]));
+// The jump: lines down per frame, negative is up (read by tools/build_data.py).
+const DEFAULT_JUMP = [-2, -2, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2];
+const defaultJump = () => [...DEFAULT_JUMP];
+let state = { tiles: defaultTiles(), screens: [0, 1, 2, 3].map(newScreen), jump: defaultJump() };
 let cur = 0, undoStack = [], redoStack = [], tab = "screens";
 let tool = "paint", brush = { id: 1, ape: 0, flip: 0 }, pen = 2;
 let palRGB = toRGB(PALETTES["Mike (PAL)"]), hover = null, pixHover = null, action = null, note = "";
@@ -276,6 +323,7 @@ function serialise() {
     return `    {"border": ${s.border}, "aux": ${s.aux}, "apes": ${JSON.stringify(s.apes)}, "cells": [\n${rows.join(",\n")}\n    ]}`;
   }).join(",\n");
   return `{\n  "format": "vicape3k-2", "cols": ${COLS}, "rows": ${ROWS},\n` +
+    `  "jump": ${JSON.stringify(state.jump)},\n` +
     `  "cell": "tile id, +64 flip X, +128 flip Y, 0 empty; apes: x,y = top-left cell, f = 64/128 flips",\n` +
     `  "px": "8 rows of 8 VIC colours, one hex digit each; multicolour tiles repeat each fat pixel",\n` +
     `  "tiles": {\n${tiles}\n  },\n  "screens": [\n${body}\n  ]\n}\n`;
@@ -304,13 +352,14 @@ function deserialise(text) {
     Object.assign(tiles, defaultTiles());
     for (const id of [40, 41, 42, 43]) {
       const used = d.screens.some(s => s.cells.flat().some(c => (c & IDMASK) === id)), v = d.spares && d.spares[id];
-      if (v || used) { const px = v ? art(v) : pxString(EMPTY); tiles[id] = { name: "Spare " + (id - 39), hires: isHires(parsePx(px)), px }; }
+      if (v || used) { const px = v ? art(v) : pxString(EMPTY); tiles[id] = { name: "Spare " + (id - 39), hires: isHires(parsePx(px)), px, kind: "decor" }; }
     }
   } else {
     for (const [k, t] of Object.entries(d.tiles || {})) {
       const id = int(+k, 1, MAX_ID);
       if (typeof t.name !== "string" || typeof t.hires !== "boolean") throw new Error("bad tile " + k);
-      tiles[id] = { name: t.name.slice(0, 40) || "Tile " + id, hires: t.hires, px: art(t.px) };
+      const name = t.name.slice(0, 40) || "Tile " + id;
+      tiles[id] = { name, hires: t.hires, px: art(t.px), kind: KINDS[t.kind] ? t.kind : defaultKind(name) };
     }
     if (!Object.keys(tiles).length) throw new Error("no tiles");
   }
@@ -324,7 +373,12 @@ function deserialise(text) {
     });
     return { border: int(s.border, 0, 7), aux: int(s.aux, 0, 15), cells, apes };
   });
-  return { tiles, screens };
+  let jump = defaultJump();
+  if (d.jump !== undefined) {
+    if (!Array.isArray(d.jump) || !d.jump.length || d.jump.length > 64) throw new Error("bad jump table");
+    jump = d.jump.map(t => int(Array.isArray(t) ? t[0] : t, -8, 8));   // older files: [down, across]
+  }
+  return { tiles, screens, jump };
 }
 
 // ---------- placing ----------
@@ -510,10 +564,12 @@ function redraw() {
   const s = scr(), t = state.tiles[brush.id];
   document.body.className = tab;
   $("tabScreens").classList.toggle("on", tab === "screens"); $("tabTiles").classList.toggle("on", tab === "tiles");
-  if (tab === "screens") { drawView(); drawInfo(); } else {
+  $("tabJump").classList.toggle("on", tab === "jump");
+  if (tab === "screens") { drawView(); drawInfo(); } else if (tab === "jump") drawJump(); else {
     drawTileEditor();
     if (document.activeElement !== $("tileName")) $("tileName").value = t.name;
     $("modeMulti").classList.toggle("on", !t.hires); $("modeHires").classList.toggle("on", t.hires);
+    $("tileKind").value = t.kind;
     for (const b of $("pens").querySelectorAll(".sw")) {
       const c = +b.dataset.c;
       b.style.background = css(c); b.style.color = inkFor(c); b.classList.toggle("on", c === pen);
@@ -545,6 +601,198 @@ function redraw() {
   if (note) return;
   const bad = clashes(s), names = [...new Set(bad.map(c => c.name))];
   $("msg").textContent = bad.length ? `${bad.length} ${bad.length === 1 ? "cell needs" : "cells need"} colours beyond black, border, aux and one of their own: ${names.join("; ")}.` : "";
+}
+
+// ---------- jump ----------
+// A copy of the game's rules (game.asm: jm_jump, jm_fall, land, upd_barrel, collide).
+// ox is in fat pixels (4 a cell), oy in lines (8 a cell), both the top left of the sprite.
+const MAXFALL = 21;   // lines of drop that kill
+const PREVIEWS = [
+  { title: "Over a barrel, flat floor", params: [{ key: "dir", label: "Jump", options: [[1, "Towards it"], [0, "Straight up"]] }],
+    scene: p => ({ cols: 16, rows: 5, floors: [[0, 4, 16]], x: 16, y: 24, dir: p.dir, barrel: true }) },
+  { title: "Across a gap", params: [{ key: "gap", label: "Gap (tiles)", min: 1, max: 6, def: 2 }],
+    scene: p => ({ cols: 16, rows: 7, floors: [[0, 4, 4], [4 + p.gap, 4, 16]], x: 13, y: 24, dir: 1 }) },
+  { title: "Across a gap, step up", params: [{ key: "gap", label: "Gap", min: 1, max: 6, def: 1 }, { key: "step", label: "Up (tiles)", min: 1, max: 3, def: 1 }],
+    scene: p => ({ cols: 16, rows: 7, floors: [[0, 5, 4], [4 + p.gap, 5 - p.step, 16]], x: 13, y: 32, dir: 1 }) },
+  { title: "Across a gap, step down", params: [{ key: "gap", label: "Gap", min: 1, max: 6, def: 1 }, { key: "step", label: "Down (tiles)", min: 1, max: 4, def: 1 }],
+    scene: p => ({ cols: 16, rows: 4 + p.step + 2, floors: [[0, 2, 4], [4 + p.gap, 2 + p.step, 16]], x: 13, y: 8, dir: 1 }) },
+];
+const jumpUI = { params: PREVIEWS.map(v => Object.fromEntries(v.params.map(q => [q.key, q.options ? q.options[0][0] : q.def]))), runs: [], t: 0, last: 0, sig: "" };
+
+// One jump from a standing start. Frame 0 is the frame fire is pressed: an even frame, one he'd have walked on.
+function simulate(tab, sc, barrelAt, lap) {
+  const floor = new Set();
+  for (const [x0, y, x1] of sc.floors) for (let x = x0; x < x1; x++) floor.add(x + "," + y);
+  const sup = (ox, oy) => oy % 8 === 0 && floor.has(((ox + 2) >> 2) + "," + (oy / 8 + 1));
+  let ox = sc.x, oy = sc.y, st = "jump", jt = 0, fallen = 0, bx = barrelAt === undefined ? null : sc.x + barrelAt;
+  let scored = false, out = null, hold = 0;
+  const frames = [];
+  const land = () => { out = { kind: fallen >= MAXFALL ? "dead" : "land", fallen, at: frames.length }; st = "walk"; };
+  for (let f = 0; f < 300; f++) {
+    if (f > 0 && st === "jump") {
+      if (jt >= tab.length) st = "fall";
+      else {
+        const dy = tab[jt++];
+        if (!(f & 1) && ox + sc.dir >= 0 && ox + sc.dir < 77) ox += sc.dir;   // walking's frames
+        if (dy <= 0) oy += dy;
+        else for (let i = 0; i < dy && st === "jump"; i++) { oy++; fallen++; if (sup(ox, oy)) land(); }   // a line at a time
+      }
+    } else if (f > 0 && st === "fall") {
+      for (let i = 0; i < 2 && st === "fall"; i++) { oy++; fallen++; if (sup(ox, oy)) land(); }
+    }
+    if (bx !== null && (lap || !(f & 1))) bx--;          // barrels roll towards him
+    if (bx !== null && !(out && out.kind === "hit")) {
+      const ddx = bx - ox, ddy = sc.y - oy;
+      if (ddx >= -2 && ddx <= 2 && ddy >= -5 && ddy <= 5) { out = { kind: "hit", fallen }; st = "hit"; }
+      else if (st === "jump" && !scored && ddx >= -3 && ddx <= 3 && ddy >= 0 && ddy <= 23) scored = true;
+    }
+    frames.push({ ox, oy, bx, air: st === "jump" || st === "fall" });
+    if (oy > sc.rows * 8 + 8 && !out) out = { kind: "fell", fallen };
+    if (out && (out.kind !== "land" || ++hold > (bx === null ? 0 : 24))) break;
+  }
+  if (!out) out = { kind: "fell", fallen };
+  const at = frames[out.at === undefined ? frames.length - 1 : out.at];
+  return { frames, out, scored, dx: at.ox - sc.x, dy: sc.y - at.oy };
+}
+const ok = run => run.out.kind === "land";
+const tilesWord = n => n === 1 ? "1 tile" : n + " tiles";
+
+function runPreview(i) {
+  const v = PREVIEWS[i], p = jumpUI.params[i], tab = state.jump, lap = +$("jLap").value;
+  const sc = v.scene(p);
+  if (sc.barrel) {
+    const good = [];
+    for (let d = 3; d <= 60; d++) { const r = simulate(tab, sc, d, lap); if (ok(r) && r.scored) good.push(d); }
+    const showD = good.length ? good[good.length >> 1] : 12, shown = simulate(tab, sc, showD, lap);
+    const ranges = [];
+    for (const d of good) { const last = ranges[ranges.length - 1]; if (last && last[1] === d - 1) last[1] = d; else ranges.push([d, d]); }
+    const txt = good.length
+      ? `Clears it (<b>+100</b>) when he jumps with the barrel <b>${ranges.map(([a, b]) => a === b ? a : a + "–" + b).join(", ")}</b> fat pixels ahead. Shown: ${showD}.`
+      : `<span class="bad">Never clears a barrel at this speed.</span> Shown: barrel 12 fat pixels ahead.`;
+    return { sc, run: shown, html: txt };
+  }
+  const run = simulate(tab, sc, undefined, lap);
+  let widest = 0;
+  for (let g = 1; g <= 8; g++) if (ok(simulate(tab, v.scene({ ...p, gap: g }), undefined, lap))) widest = g; else break;
+  const o = run.out;
+  const what = o.kind === "land" ? `<b>Lands</b> ${run.dx} fat pixels on, ${o.fallen} lines of drop.`
+    : o.kind === "dead" ? `<span class="bad"><b>Dies</b>: lands after ${o.fallen} lines of drop (${MAXFALL} kill).</span>`
+    : `<span class="bad"><b>Falls into the gap.</b></span>`;
+  return { sc, run, html: `${what} Widest gap he clears here: ${widest ? tilesWord(widest) : "none"}${widest === 8 ? " or more" : ""}.` };
+}
+
+function setupJump() {
+  on2("jAdd", () => change(() => { state.jump.push(0); }));
+  on2("jReset", () => change(() => { state.jump = defaultJump(); }));
+  $("jLap").addEventListener("change", redraw); $("jSlow").addEventListener("change", redraw);
+  PREVIEWS.forEach((v, i) => {
+    const box = document.createElement("div"); box.className = "pv";
+    const h = document.createElement("h2"); h.textContent = v.title;
+    const cv = document.createElement("canvas"), row = document.createElement("div"); row.className = "row";
+    for (const q of v.params) {
+      const lab = document.createElement("label"); lab.append(q.label + " ");
+      let el;
+      if (q.options) {
+        el = document.createElement("select");
+        for (const [val, t] of q.options) { const o = document.createElement("option"); o.value = val; o.textContent = t; el.append(o); }
+      } else { el = document.createElement("input"); el.type = "number"; el.min = q.min; el.max = q.max; el.value = q.def; }
+      el.addEventListener("change", () => {
+        let n = Math.round(+el.value); if (!q.options) n = Math.max(q.min, Math.min(q.max, n || q.def));
+        el.value = n; jumpUI.params[i][q.key] = n; jumpUI.t = 0; redraw();
+      });
+      lab.append(el); row.append(lab);
+    }
+    const msg = document.createElement("p");
+    box.append(h, cv, row, msg); $("jprev").append(box);
+  });
+  requestAnimationFrame(animateJump);
+}
+function on2(id, fn) { $(id).addEventListener("click", fn); }
+
+function buildJumpRows() {
+  const rows = $("jrows");
+  if (rows.children.length === state.jump.length) return;
+  rows.replaceChildren();
+  state.jump.forEach((_, i) => {
+    const r = document.createElement("div"); r.className = "jr";
+    const n = document.createElement("span"); n.textContent = i;
+    const dy = document.createElement("input"); dy.type = "number"; dy.min = -8; dy.max = 8; dy.setAttribute("aria-label", `tick ${i} lines down`);
+    dy.addEventListener("change", () => { const v = Math.max(-8, Math.min(8, Math.round(+dy.value) || 0)); dy.value = v; change(() => { state.jump[i] = v; }); });
+    const hgt = document.createElement("div"); hgt.className = "h"; hgt.append(document.createElement("i"), document.createElement("span"));
+    const del = document.createElement("button"); del.textContent = "✕"; del.title = "Delete this tick"; del.setAttribute("aria-label", `delete tick ${i}`);
+    del.addEventListener("click", () => { if (state.jump.length > 1) change(() => { state.jump.splice(i, 1); }); });
+    r.append(n, dy, hgt, del); rows.append(r);
+  });
+}
+
+function drawJump() {
+  buildJumpRows();
+  const J = state.jump;
+  let h = 0, top = 0;
+  const heights = J.map(dy => { h -= dy; top = Math.max(top, h); return h; }), across = J.length >> 1;
+  [...$("jrows").children].forEach((r, i) => {
+    const [n, dy, hgt, del] = r.children;
+    if (document.activeElement !== dy) dy.value = J[i];
+    const bar = hgt.firstChild, w = Math.max(1, top);
+    bar.style.left = "0"; bar.style.width = `calc(${Math.max(0, heights[i]) / w * 100}% - 22px)`;
+    bar.style.display = heights[i] > 0 ? "" : "none";
+    hgt.lastChild.textContent = heights[i];
+    del.disabled = J.length < 2;
+  });
+  const end = heights[heights.length - 1];
+  $("jSum").innerHTML = `${J.length} frames, up ${top} lines, ${across} fat pixels across in the air (${(across / 4).toFixed(2).replace(/\.?0+$/, "")} tiles).` +
+    (end ? ` <span class="bad">Ends ${Math.abs(end)} line${Math.abs(end) === 1 ? "" : "s"} ${end > 0 ? "above" : "below"} the take-off line.</span>` : "") +
+    ` Each tick is a byte of game memory, and only a few more than 24 fit.`;
+  const sig = JSON.stringify([J, jumpUI.params, $("jLap").value]);
+  if (sig !== jumpUI.sig) {
+    jumpUI.sig = sig; jumpUI.t = 0;
+    jumpUI.runs = PREVIEWS.map((_, i) => runPreview(i));
+    [...$("jprev").children].forEach((box, i) => { box.lastChild.innerHTML = jumpUI.runs[i].html; });
+  }
+  paintJump();
+}
+
+const tileNamed = (name, kind) => {
+  const ids = tileIds();
+  return ids.find(id => state.tiles[id].name.toLowerCase() === name) || ids.find(id => state.tiles[id].kind === kind) || ids[0];
+};
+function paintJump() {
+  const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(dpr)), s = scr();
+  const floorId = tileNamed("girder a", "floor"), jmPx = getPx(tileNamed("jumpman")), barPx = getPx(tileNamed("barrel"));
+  [...$("jprev").children].forEach((box, i) => {
+    const { sc, run } = jumpUI.runs[i], cv = box.children[1], W = sc.cols * 8, H = sc.rows * 8;
+    if (cv.width !== W * 3 * k || cv.height !== H * 2 * k) { cv.width = W * 3 * k; cv.height = H * 2 * k; }
+    cv.style.width = W * 3 + "px"; cv.style.height = H * 2 + "px";
+    const n = run.frames.length, fi = Math.min(n - 1, jumpUI.t % (n + 40)), fr = run.frames[fi];
+    const src = document.createElement("canvas"); src.width = W; src.height = H;
+    const sg = src.getContext("2d"), img = sg.createImageData(W, H);
+    for (let j = 3; j < img.data.length; j += 4) img.data[j] = 255;
+    const fl = getPx(floorId);
+    for (const [x0, y, x1] of sc.floors) for (let x = x0; x < x1; x++) blit(img, x * 8, y * 8, fl, 0);
+    const sprite = (px, x, y, f) => {   // clipped, transparent where black
+      for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) {
+        const X = x + xx, Y = y + yy, c = px[yy * 8 + (f ? 7 - xx : xx)];
+        if (!c || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const o = (Y * W + X) * 4, rgb = palRGB[c]; img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2];
+      }
+    };
+    if (fr.bx !== null) sprite(barPx, fr.bx * 2, sc.y, 0);
+    sprite(jmPx, fr.ox * 2, fr.oy, sc.dir < 0);
+    sg.putImageData(img, 0, 0);
+    const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+    g.fillStyle = css(s.border); g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(src, 0, 0, cv.width, cv.height);
+    g.fillStyle = "rgba(255,255,255,.55)";          // his path: the middle of his feet, every frame
+    for (const f of run.frames) if (f.air) g.fillRect(((f.ox * 2 + 4) * 3 - 1) * k, ((f.oy + 7) * 2) * k, 2 * k, 2 * k);
+  });
+}
+function animateJump(now) {
+  requestAnimationFrame(animateJump);
+  if (tab !== "jump" || !jumpUI.runs.length) { jumpUI.last = now; return; }
+  const step = $("jSlow").checked ? 80 : 20;
+  if (now - jumpUI.last < step) return;
+  jumpUI.t += Math.min(4, Math.floor((now - jumpUI.last) / step)); jumpUI.last = now;
+  paintJump();
 }
 
 // ---------- mouse ----------
@@ -623,6 +871,7 @@ function bigDown(e) {
   pixStroke(p); redraw();
 }
 function pointerMove(e) {
+  if (tab === "jump") return;
   if (tab === "tiles") {
     const p = pixAt(e), was = pixHover;
     pixHover = action || (e.target === $("big") && inTile(p)) ? p : null;
@@ -691,7 +940,7 @@ function newTile(copy) {
   if (copy && (brush.ape || !from)) return;
   note = "";
   change(() => {
-    state.tiles[id] = copy ? { ...from, name: (from.name + " copy").slice(0, 40) } : { name: "Tile " + id, hires: false, px: pxString(EMPTY) };
+    state.tiles[id] = copy ? { ...from, name: (from.name + " copy").slice(0, 40) } : { name: "Tile " + id, hires: false, px: pxString(EMPTY), kind: "decor" };
     brush = { id, ape: 0, flip: 0 };
   });
   setTab("tiles");   // a new tile wants drawing
@@ -865,7 +1114,8 @@ function setup() {
   $("palette").addEventListener("change", e => { palRGB = toRGB(PALETTES[e.target.value]); redraw(); });
   for (const b of document.querySelectorAll("[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
   const on = (id, fn) => $(id).addEventListener("click", fn);
-  on("tabScreens", () => setTab("screens")); on("tabTiles", () => setTab("tiles"));
+  on("tabScreens", () => setTab("screens")); on("tabTiles", () => setTab("tiles")); on("tabJump", () => setTab("jump"));
+  setupJump();
   on("flipX", () => flip(FLIPX)); on("flipY", () => flip(FLIPY)); on("fitPair", bestFit);
   on("undo", () => timeTravel(undoStack, redoStack)); on("redo", () => timeTravel(redoStack, undoStack));
   on("clear", () => change(() => { scr().cells.fill(0); scr().apes = []; }));
@@ -879,6 +1129,8 @@ function setup() {
   on("tClear", () => editTile(a => a.fill(0)));
   on("tNew", () => newTile(false)); on("tDup", () => newTile(true)); on("tDel", deleteTile);
   $("tileName").addEventListener("change", renameTile);
+  for (const k in KINDS) { const o = document.createElement("option"); o.value = k; o.textContent = KINDS[k]; $("tileKind").append(o); }
+  $("tileKind").addEventListener("change", e => { const t = state.tiles[brush.id]; if (KINDS[e.target.value]) change(() => { t.kind = e.target.value; }); });
   $("tileName").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
   $("jsonFile").addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; });
   $("grid").addEventListener("change", redraw); $("check").addEventListener("change", redraw);
@@ -892,7 +1144,7 @@ function setup() {
   window.addEventListener("resize", redraw);
   window.addEventListener("keydown", e => {
     const key = e.key.toLowerCase(), tiles = tab === "tiles";
-    if (e.target.tagName === "SELECT" || e.target.type === "text" || !$("gate").hidden) return;
+    if (e.target.tagName === "SELECT" || e.target.type === "text" || e.target.type === "number" || !$("gate").hidden) return;
     if (e.ctrlKey || e.metaKey) {
       if (key === "z" && !e.shiftKey) timeTravel(undoStack, redoStack);
       else if (key === "y" || key === "z") timeTravel(redoStack, undoStack);
@@ -901,8 +1153,10 @@ function setup() {
     }
     const arrows = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
     if (key === "escape") cancel();
-    else if (["1", "2", "3", "4"].includes(key)) showScreen(+key - 1);
+    else if (key === "j") setTab(tab === "jump" ? "screens" : "jump");
     else if (key === "t") setTab(tiles ? "screens" : "tiles");
+    else if (tab === "jump") return;
+    else if (["1", "2", "3", "4"].includes(key)) showScreen(+key - 1);
     else if (key === "x") tiles ? flipTile(FLIPX) : flip(FLIPX);
     else if (key === "y") tiles ? flipTile(FLIPY) : flip(FLIPY);
     else if (tiles && arrows[key]) { e.preventDefault(); shiftTile(...arrows[key]); }

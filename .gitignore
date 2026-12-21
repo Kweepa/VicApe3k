@@ -1,0 +1,26 @@
+# Build output: build.bat regenerates all of it from screens.json, game.asm and tools/
+gen/
+
+# Test harness leftovers (tools/test_run.py and earlier versions of it)
+_vice_out.png
+*.log
+
+# VICE snapshots and screenshots saved next to the project
+*.vsf
+vice-screen-*.png
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS clutter
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Claude Code's per-machine settings
+.claude/settings.local.json
