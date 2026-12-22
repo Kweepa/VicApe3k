@@ -1501,26 +1501,6 @@ alloc   sta t0
 .full   clc
         rts
 
-; A fireball at one of the screen's two spawn points. Keeps X.
-new_fire
-        stx sv
-        ldx scrn
-        ldy scr_fires,x         ; one on the spring's screen, else two
-        lda #T_FIRE
-        jsr alloc
-        bcc +
-        lda ox                  ; the side away from Jumpman: entry 0 (on the
-        cmp #38                 ; right) if he's on the left half, else entry 1
-        lda scrn
-        rol
-        tay
-        lda scr_spawn_x,y
-        sta ox,x
-        lda scr_spawn_y,y
-        sta oy,x
-+       ldx sv
-        rts
-
 !zone spawn
 spawn   lda flags
         lsr
@@ -1604,10 +1584,43 @@ spawn   lda flags
         sta ox,x
         lda #SPRING_Y
         sta oy,x
-.nospr  dec fbt                 ; and a fireball every 256 frames
-        bne +
-        jmp new_fire
-+       rts
+; and a fireball every 256 frames. On screen 4 it starts at the outer end of one of the
+; four girders above the bottom one, picked at random: each is 4 rows lower and a cell
+; wider. On screens 2 and 4 it starts on the side away from Jumpman. Keeps X.
+; scr_spawn_x is less y / 8, which puts screen 4's a cell further out for each girder.
+.nospr  dec fbt
+        bne .done
+new_fire                        ; (barrels light one at the oil drum too)
+        stx sv
+        ldx scrn
+        ldy scr_fires,x         ; how many this screen has at once
+        lda #T_FIRE
+        jsr alloc
+        bcc +
+        ldy scrn
+        lda scr_spawn_y,y
+        cpy #3
+        bne ++
+        jsr rnd                 ; (keeps Y, clears C)
+        and #$60                ; 0-3 girders down, 32 lines each
+        adc scr_spawn_y,y
+++      sta oy,x
+        lsr
+        lsr
+        lsr                     ; (C clear: y is on a row)
+        adc scr_spawn_x,y
+        sta ox,x                ; the right-hand point
+        tya
+        lsr
+        bcc +                   ; screens 1 and 3 have just the one
+        lda ox
+        cmp #38
+        bcc +
+        lda #76                 ; Jumpman's on the right half: mirror it
+        sbc ox,x
+        sta ox,x
++       ldx sv
+.done   rts
 
 ; ---------- collisions ----------
 !zone collide

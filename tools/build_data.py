@@ -35,8 +35,10 @@ PLACEHOLDER = {"spring": "33333333 00003300 00330000 00003300 00330000 00003300 
 HUD_POS = [(x, 0) for x in range(5)] + [(x, y) for x in (17, 18, 19) for y in (0, 1)]
 SPAWN = "jumpman"     # this tile on a screen marks where Jumpman starts; it isn't drawn
 FIRE_START = {3: (6, 9)}   # screen: the cell its fireballs start in, in place of the computed spots
-# screen: (cell used when Jumpman is on the left, cell when he's on the right), in place of the computed spots
-FIRE_SIDES = {4: ((15, 6), (4, 6))}
+# Screen 4's fireballs start at the outer end of one of four girders, at random: the cell on
+# the top one when Jumpman is on the left (mirrored when he's on the right). Each girder is
+# 4 rows below the last and a cell wider at each end (game.asm: new_fire).
+FIRE_ENDS = {4: (15, 6)}
 # screen: the top cells of its extending ladders, blanked and redrawn on the belts' timer.
 # game.asm: screen 2 only (the belt screen), both cells in the screen's first 256.
 EXTEND_LADDERS = {2: ((1, 8), (18, 8))}
@@ -563,11 +565,18 @@ def main():
             spawn = [(fx * 4, fy * 8)] * 2
         # new_fire: entry 0 when Jumpman is on the left half, so put the right-hand point first
         spawn = sorted(spawn, key=lambda p: -p[0])
-        if si + 1 in FIRE_SIDES:
-            for fx, fy in FIRE_SIDES[si + 1]:
-                if kind_at(fx, fy + 1) not in ("floor", "conveyor", "rivet"):
-                    fail(f"screen {si + 1}: no floor under the fireball start {fx},{fy}")
-            spawn = [(fx * 4, fy * 8) for fx, fy in FIRE_SIDES[si + 1]]
+        if si + 1 in FIRE_ENDS:
+            ex, ey = FIRE_ENDS[si + 1]
+            for m in range(4):
+                for fx, fy in ((ex + m, ey + 4 * m), (COLS - 1 - ex - m, ey + 4 * m)):
+                    if kind_at(fx, fy + 1) not in ("floor", "conveyor", "rivet"):
+                        fail(f"screen {si + 1}: no floor under the fireball start {fx},{fy}")
+            spawn = [(ex * 4, ey * 8), ((COLS - 1 - ex) * 4, ey * 8)]
+        # new_fire keeps one point a screen, and mirrors it on screens 2 and 4
+        (ax, ay), (bx, by_) = spawn
+        if by_ != ay or bx != ((COLS - 1) * 4 - ax if si & 1 else ax):
+            fail(f"screen {si + 1}: the fireball starts must be "
+                 + ("mirror images on the same row" if si & 1 else "the same cell"))
         if kind_at(start[0], start[1] + 1) not in ("floor", "conveyor", "rivet"):
             fail(f"screen {si + 1}: no floor under the start position")
         goal = [p for p in grid if kind_at(*p) == "goal"]
@@ -685,8 +694,8 @@ def main():
         fail("Pauline must be in the top half of the screen (the heart's address is assumed to be $1Exx)")
     T += ["scr_heart_lo", by([r["heart"] & 255 for r in recs])]
     L, T = T, L
-    L += ["scr_spawn_x", by([r["spawn"][i][0] for r in recs for i in (0, 1)])]
-    L += ["scr_spawn_y", by([r["spawn"][i][1] for r in recs for i in (0, 1)])]
+    L += ["scr_spawn_x", by([r["spawn"][0][0] - r["spawn"][0][1] // 8 & 255 for r in recs]) + "   ; less y / 8: see new_fire"]
+    L += ["scr_spawn_y", by([r["spawn"][0][1] for r in recs])]
     L += ["scr_dl_lo", "!byte " + ",".join(f"<dl{i}" for i in range(4))]
     L += ["!if DEBUG = 0 { !byte <title_dl }"]    # the title, set up as a fifth screen
     L += ["scr_dl_hi", "!byte " + ",".join(f">dl{i}" for i in range(4))]
