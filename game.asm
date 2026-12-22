@@ -189,9 +189,8 @@ CLR_END = flags + 1
 !if CLR_END > hacc { !error "zero page overflow" }
 
 HALF = (64 - DYN_BASE) / 2      ; sprite chars per frame; even and odd frames use the two halves
-; Of those, some are kept for the hammer and Jumpman: 6 while he has the hammer,
-; else 4 (start_set). build_data.py checks each screen's worst case.
-slim = $24                      ; chars below this may be taken by the object being drawn
+; Jumpman and the hammer are drawn first, so they always get theirs.
+; build_data.py checks each screen's worst case.
 SET_A = DYN_BASE
 SET_B = DYN_BASE + HALF
 slot_lo = $0200 - DYN_BASE      ; by sprite char code: the screen cell it is on,
@@ -299,8 +298,8 @@ frame_start
         dey
         dex
         bpl -
+        jsr update_objects      ; the cars before Jumpman: he keeps level with the one he's on
         jsr update_jumpman
-        jsr update_objects
         jsr spawn
         jsr collide
 !ifdef TIMING {
@@ -466,21 +465,13 @@ start_set
         clc
         adc #HALF
         sta sethi
-        sbc #3                  ; C clear: hazards stop 4 chars short, for Jumpman,
-        ldx hamt
-        beq +
-        sbc #2                  ; and 2 more while he has the hammer
-+       sta slim
         rts
 
 !zone drawall
 draw_all
-        ldx #NOBJ-1             ; Jumpman last, so he wins shared cells
--       cpx #2                  ; the hammer and Jumpman get the chars held back
-        bcs +
-        lda sethi
-        sta slim
-+       lda otype,x
+        ldx #0                  ; Jumpman first and the cars soon after, before the beam gets
+-       lda otype,x             ; to them: a cell he shares with a car is on screen with only
+                                ; one of them in it until the other is drawn
         beq +
         stx cur
 !ifdef CHECK {                  ; test builds: note a hazard off both grids (3 cells or more)
@@ -498,8 +489,9 @@ draw_all
 }
         jsr draw_obj
         ldx cur
-+       dex
-        bpl -
++       inx
+        cpx #NOBJ
+        bcc -
         rts
 
 !zone drawobj
@@ -617,7 +609,7 @@ draw_cell
         cmp sethi
         bcc .have               ; another sprite took this cell already this frame
 +       ldx nslot
-        cpx slim
+        cpx sethi
         bcs draw_ret            ; out of chars: this cell goes undrawn
         jsr is_slot
         bcc +
