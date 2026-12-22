@@ -1334,11 +1334,18 @@ upd_fire
 .move   jsr rnd
         cmp #4
         bcc .turn
+        lda supk                ; what it's on now
+        sta t4
         jsr step_on
         bcs .turn
         jsr supported
-        bcs .r
-        lda ox,x
+        bcc .back
+        lda t4                  ; off a belt onto plain floor: screen 2's oil drums.
+        cmp #K_CONV             ; Turn back (the other way is fine: they start there)
+        bne .r
+        eor supk
+        beq .r
+.back   lda ox,x
         sec
         sbc odir,x
         sta ox,x
