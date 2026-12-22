@@ -189,9 +189,8 @@ CLR_END = flags + 1
 !if CLR_END > hacc { !error "zero page overflow" }
 
 HALF = (64 - DYN_BASE) / 2      ; sprite chars per frame; even and odd frames use the two halves
-; Of those, some are kept for the hammer and Jumpman: 6 with a hammer on the
-; screen, 4 without (scr_rsv, less 1). build_data.py checks each screen's worst case.
-rsv = $25                       ; this screen's scr_rsv
+; Of those, some are kept for the hammer and Jumpman: 6 while he has the hammer,
+; else 4 (start_set). build_data.py checks each screen's worst case.
 slim = $24                      ; chars below this may be taken by the object being drawn
 SET_A = DYN_BASE
 SET_B = DYN_BASE + HALF
@@ -260,9 +259,6 @@ next_screen
         bne -
 start_screen
         jsr setup_screen
-        ldx scrn
-        lda scr_rsv,x
-        sta rsv
 !ifdef JMX {                    ; test builds: start somewhere else
         lda #JMX
         sta ox
@@ -470,8 +466,11 @@ start_set
         clc
         adc #HALF
         sta sethi
-        sbc rsv                 ; C clear: hazards stop rsv + 1 chars short
-        sta slim
+        sbc #3                  ; C clear: hazards stop 4 chars short, for Jumpman,
+        ldx hamt
+        beq +
+        sbc #2                  ; and 2 more while he has the hammer
++       sta slim
         rts
 
 !zone drawall
@@ -806,6 +805,8 @@ can_down
 .yes    sec
         rts
 
+; X = object: a step the way it's going, as move_x.
+step_on lda odir,x
 ; X = object, A = step. Moves it unless that leaves 0..76; C set if it didn't.
 move_x  clc
         adc ox,x
@@ -1341,8 +1342,7 @@ upd_fire
 .move   jsr rnd
         cmp #4
         bcc .turn
-        lda odir,x
-        jsr move_x
+        jsr step_on
         bcs .turn
         jsr supported
         bcs .r
@@ -1356,25 +1356,31 @@ turn    lda odir,x              ; X = object: turn it round
         sta odir,x
 .r      rts
 
-; Barrels roll along floors, drop off the ends, sometimes take a ladder down,
-; and turn round each time they come down. A barrel that rolls into the oil
-; drum lights a fireball.
+; Barrels roll along floors, sometimes take a ladder down, and turn round each time
+; they come down. Off the end of a floor they keep going across as they fall, a line
+; a step faster each step: a 24-line drop takes them 8 fat pixels on, just to the
+; edge of the screen. A barrel that rolls into the oil drum lights a fireball.
+; ost: 0 rolling, $ff on a ladder, else falling, the lines to drop next step.
 !zone barrel
 upd_barrel
         bit hmv + G_BARREL
         bpl .r
-        lda ost,x
+        ldy ost,x
         beq .roll
-        inc oy,x
-        lda oy,x
-        cmp #FLOOR_Y + 1
-        bcs .kill
+        dey                     ; (it counts down past 0)
+        sty t4
+        bmi .line               ; on a ladder: one line, straight down
+        inc ost,x
+        jsr step_on             ; (at the edge of the screen it just drops)
+.line   inc oy,x                ; a line at a time, so it can't pass a floor
         jsr supported
-        bcc .r
-        lda #0
+        bcs .land
+        dec t4
+        bpl .line
+.r      rts
+.land   lda #0
         sta ost,x
         beq turn
-.r      rts
 .roll   lda ox,x
         and #4
         beq +
@@ -1384,8 +1390,8 @@ upd_barrel
         lda ox,x
         and #3
         bne .move               ; between cells: keep rolling, over an edge too
-        jsr supported           ; on a cell boundary: off the end, drop straight down
-        bcc .down
+        jsr supported           ; on a cell boundary: off the end, start to fall
+        bcc .off
         lda oy,x
         lsr
         lsr
@@ -1393,8 +1399,7 @@ upd_barrel
         tay
         lda ox,x
         lsr
-        lsr
-        clc
+        lsr                     ; (C clear: it's on a cell boundary)
         adc odir,x
         jsr cell_kind
         cmp #K_FLOOR
@@ -1412,14 +1417,15 @@ upd_barrel
 .aim    ldy loop
 +       jsr rnd                 ; keeps Y
         cmp spd_tab + G_LAD - G_JM,y
-        bcc .down
-.move   lda odir,x
-        jsr move_x
+        bcs .move
+        dec ost,x
+        rts
+.off    inc ost,x
+.move   jsr step_on
         bcs .kill
         rts
-.down   inc ost,x
-        rts
 .drum   jsr new_fire
+kill_far
 .kill   jmp kill_obj
 
 ; Springs hop along the floor they start on, a fat pixel a frame, and drop
@@ -1437,9 +1443,8 @@ upd_spring
         clc
         adc oy,x
         sta oy,x
-        lda #1
-        jsr move_x
-        bcs .kill
+        jsr step_on             ; (always to the right)
+        bcs kill_far
         lda #SPR_SPRING
         bne .next
 .ground bne .sq                 ; just landed: still a floor under its left
@@ -1454,13 +1459,12 @@ upd_spring
 .r      rts
 .drop   lda #$80                ; (its sprite is still SPR_SPRING, from the hop)
         sta ost,x
-.fall   lda oy,x
-        clc
-        adc #2
-        sta oy,x
+.fall   inc oy,x
+        inc oy,x
+        lda oy,x
         cmp #184
-        bcc .r
-.kill   jmp kill_obj
+        bcs kill_far
+        rts
 ; A hop: lines down a frame (up is negative), 12 frames, ending where it began.
 spring_dy !byte -3 & $ff, -2 & $ff, -2 & $ff, -1 & $ff, -1 & $ff, 0, 0, 1, 1, 2, 2, 3
 

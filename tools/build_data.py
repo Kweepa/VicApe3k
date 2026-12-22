@@ -609,7 +609,7 @@ def main():
             if len(tops) != 2 or tops[0][1] != tops[1][1] or cells[tops[0]] != cells[tops[1]]:
                 fail(f"screen {si + 1}: the two extending ladder tops must be the same tile on the same row")
             ext = dict(a=tops[0][1] * COLS + tops[0][0], b=tops[1][1] * COLS + tops[1][0], code=cells[tops[0]], row=tops[0][1])
-        recs.append(dict(ext=ext, paul_x=gx * 4, fires=fire_counts(doc)[si], rsv=(6 if hammer else 4) - 1, spring_x=spring_x, spring_y=spring_y,
+        recs.append(dict(ext=ext, paul_x=gx * 4, fires=fire_counts(doc)[si], jm_cells=6 if hammer else 4, spring_x=spring_x, spring_y=spring_y,
                          dl=dl, flags=flags, rivets=rivets, belts=belts, ropes=ropes, spawn=spawn,
                          start_x=start[0] * 4, start_y=start[1] * 8, goal_y=goal_y,
                          heart=0x1E00 + (gy - 1) * COLS + gx + 1,
@@ -630,12 +630,14 @@ def main():
             bi, brec = i, r
     belts = bs["belts"] if bs else []
     # Sprite chars a frame: hazards keep to rows or columns (2 cells), the spring hops
-    # diagonally (4); Jumpman takes 4, 6 with the hammer.
+    # diagonally (4), as does a barrel falling off a floor's end (one at a
+    # time is allowed for; without the hammer out there's room for two); Jumpman takes
+    # 4, 6 with the hammer.
     half = (64 - dyn_base) // 2
     for i, r in enumerate(recs):
         f = r["flags"]
         cells = 2 * (r["fires"] + (3 if f & 1 else 0) + (4 if f & 2 else 0)
-                     + (2 * len(r["ropes"]) if f & 4 else 0)) + (4 if f & 4 else 0) + r["rsv"] + 1
+                     + (2 * len(r["ropes"]) if f & 4 else 0)) + (4 if f & 4 else 2 if f & 1 else 0) + r["jm_cells"]
         slots = r["fires"] + (3 if f & 1 else 0) + (4 if f & 2 else 0) + (2 * len(r["ropes"]) + 1 if f & 4 else 0)
         if slots > NOBJ - 2:
             fail(f"screen {i + 1} can need {slots} hazard slots; there are {NOBJ - 2} (fewer fireballs in the Gameplay tab)")
@@ -677,7 +679,7 @@ def main():
     L += ["spr_data"] + [by(d) + f"   ; {lab}" for lab, d, _ in sprites]
     L += ["spr_col", by([c for _, _, c in sprites])]
     T = [head]
-    for key in ("flags", "start_x", "start_y", "goal_y", "fires", "rsv"):
+    for key in ("flags", "start_x", "start_y", "goal_y", "fires"):
         T += [f"scr_{key}", by([r[key] for r in recs])]
     if any(r["heart"] >> 8 != 0x1E for r in recs):
         fail("Pauline must be in the top half of the screen (the heart's address is assumed to be $1Exx)")
