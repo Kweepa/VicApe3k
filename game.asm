@@ -975,11 +975,8 @@ land    lda fallen
         bpl -
         rts
 
-jm_jump lda jy0                 ; the floor he took off from, under his middle:
-        adc #7                  ; a rivet he passes over pops once he's past it,
-        jsr row_kind            ; as one he walks off does (C set)
-        sta supk
-        jsr rivet_track         ; (X = 0)
+jm_jump lda jy0                 ; the floor he took off from: a rivet he passes over
+        jsr rivet_track         ; pops once he's past it, as one he walks off does
         lda jdx                 ; straight up so far: a direction pressed just
         bne +                   ; after fire still counts
         lda jt
@@ -1032,7 +1029,7 @@ jm_walk jsr jm_support
         sta jstate
         stx fallen              ; X = 0 (jm_support)
         rts
-+       jsr rivet_track
++       jsr rivet_here
         lda supk
         cmp #K_CONV
         bne +
@@ -1083,8 +1080,8 @@ jm_walk jsr jm_support
         sta ospr
         lda t4
         sta ox
-        jsr supported           ; the snap can take him off a rivet: pop it now,
-        jmp rivet_track         ; as climbing doesn't track them (X = 0)
+        jmp rivet_here          ; the snap can take him off a rivet: pop it now,
+                                ; as climbing doesn't track them
 .horiz  bit mvok
         bpl .r3
         jsr joy_dx
@@ -1151,13 +1148,29 @@ jm_support                      ; X = 0 (only Jumpman's code calls it)
         clc
 .r      rts
 
-; Rivets pop once Jumpman has walked off them.
+; Rivets pop once Jumpman has walked off them: one counts as walked on when either edge
+; of him is over it, and pops when neither is. (No two are side by side: rivpos is one.)
 !zone rivets
-rivet_track
-        lda supk
+rivet_here
+        lda oy
+rivet_track                     ; A = his oy when on the floor to look at. X = 0, kept
+        clc
+        adc #8
+        sta t3
+        dec ox                  ; fat pixel 0 (row_kind looks at ox + 2)
+        dec ox
+        jsr row_kind
+        inc ox
+        inc ox
+        cmp #K_RIVET
+        beq .on
+        inc ox                  ; and fat pixel 3
+        lda t3
+        jsr row_kind
+        dec ox
         cmp #K_RIVET
         bne +
-        lda ptr
+.on     lda ptr
         sta rivpos
         lda ptr+1
         sta rivpos+1
