@@ -37,6 +37,9 @@ SPAWN = "jumpman"     # this tile on a screen marks where Jumpman starts; it isn
 FIRE_START = {3: (6, 9)}   # screen: the cell its fireballs start in, in place of the computed spots
 # screen: (cell used when Jumpman is on the left, cell when he's on the right), in place of the computed spots
 FIRE_SIDES = {4: ((15, 6), (4, 6))}
+# screen: the top cells of its extending ladders, blanked and redrawn on the belts' timer.
+# game.asm: screen 2 only (the belt screen), both cells in the screen's first 256.
+EXTEND_LADDERS = {2: ((1, 8), (18, 8))}
 SPRING_SPREAD = 7     # the spring starts 0 to this many fat pixels right of the ape (game.asm: rnd & 7)
 HEART = "heart"       # drawn at Pauline's top right when the screen is won
 
@@ -114,10 +117,70 @@ def ape_cells_of(a):
     return [(a["x"] + x, a["y"] + y, None, None) for y in range(3) for x in range(4)]
 
 
+def row_runs(xs, todo, y):
+    """Commands for the cells at xs in row y: runs of one code, runs counting up, single cells."""
+    cmds, xs, done = [], set(xs), set()
+    for x in sorted(xs):
+        if x in done:
+            continue
+        c = todo[(x, y)]
+        same = 0
+        while x + same in xs and todo[(x + same, y)] == c:
+            same += 1
+        inc = 0
+        while x + inc in xs and todo[(x + inc, y)] == c + inc:
+            inc += 1
+        if inc >= 2 and inc > same:
+            cmds.append((y * COLS + x, 3, c, inc, None))
+            n = inc
+        elif same >= 2:
+            cmds.append((y * COLS + x, 1, c, same, None))
+            n = same
+        else:
+            cmds.append((y * COLS + x, 0, c, 1, None))
+            n = 1
+        done.update(range(x, x + n))
+    return cmds
+
+
+def list_bytes(cmds):
+    return sum(3 if kind else 2 for _, kind, _, _, _ in cmds)
+
+
 def encode_drawlist(cells):
-    """cells: {(x, y): code} -> bytes. See decode in game.asm."""
+    """cells: {(x, y): code} -> bytes, the shorter of two ways. See decode in game.asm."""
+    return min((encode_drawlist_by(cells, span) for span in (False, True)), key=len)
+
+
+def encode_drawlist_by(cells, span):
     todo = dict(cells)
     cmds = []
+    if span:
+        # vertical runs of a code that has no neighbour of its own on its row, passing
+        # over other cells (redrawn after it, by their rows' commands, which start later)
+        alone = lambda x, y, c: todo.get((x - 1, y)) != c and todo.get((x + 1, y)) != c
+        for x in range(COLS):
+            y = 0
+            while y < ROWS:
+                c = todo.get((x, y))
+                if c is None or not alone(x, y, c):
+                    y += 1
+                    continue
+                n = last = count = 0
+                while (x, y + n) in todo:
+                    if todo[(x, y + n)] == c:
+                        if not alone(x, y + n, c):
+                            break
+                        last, count = n + 1, count + 1
+                    n += 1
+                if count < 2:
+                    y += 1
+                    continue
+                cmds.append((y * COLS + x, 2, c, last, None))
+                for i in range(last):
+                    if todo[(x, y + i)] == c:
+                        del todo[(x, y + i)]
+                y += last
     # vertical runs of 3+ (ladders, ropes)
     for (x, y), c in sorted(cells.items(), key=lambda k: (k[0][1], k[0][0])):
         if (x, y) not in todo or (x, y - 1) in todo and todo[(x, y - 1)] == c:
@@ -132,36 +195,33 @@ def encode_drawlist(cells):
     for y in range(ROWS):
         x = 0
         while x < COLS:
-            c = todo.get((x, y))
-            if not c:
+            if (x, y) not in todo:
                 x += 1
                 continue
-            same = 0
-            while todo.get((x + same, y)) == c:
-                same += 1
-            inc = 0
-            while todo.get((x + inc, y)) == c + inc:
-                inc += 1
-            if inc >= 2 and inc > same:
-                cmds.append((y * COLS + x, 3, c, inc, None))
-                n = inc
-            elif same >= 2:
-                cmds.append((y * COLS + x, 1, c, same, None))
-                n = same
-            else:
-                cmds.append((y * COLS + x, 0, c, 1, None))
-                n = 1
-            for i in range(n):
-                del todo[(x + i, y)]
-            x += n
-    cmds.sort()
+            end = x                      # a stretch of cells to draw, unbroken
+            while (end, y) in todo:
+                end += 1
+            xs = list(range(x, end))
+            best = row_runs(xs, todo, y)
+            # or: one run of a code from its first cell to its last, and the other
+            # cells inside it drawn over it afterwards (they start later)
+            for c in {todo[(q, y)] for q in xs}:
+                at = [q for q in xs if todo[(q, y)] == c]
+                a, b = at[0], at[-1] + 1
+                if b - a >= 3:
+                    over = [(y * COLS + a, 1, c, b - a, None)] + row_runs([q for q in xs if not (a <= q < b and todo[(q, y)] == c)], todo, y)
+                    if list_bytes(over) < list_bytes(best):
+                        best = over
+            cmds += best
+            x = end
+    cmds.sort(key=lambda t: (t[0], -t[3]))   # a run before what's drawn over it
     out, pos = [], 0
     for start, kind, c, n, c2 in cmds:
-        while start - pos > 255:          # long gap: write a blank cell to step forward
-            pos += 255
-            out += [0, 255]
-        out += [kind << 6 | c, start - pos]
-        if kind:
+        while start - pos > 31:           # long gap: step forward by drawing the cell there now
+            pos += 31
+            out += [cells.get((pos % COLS, pos // COLS), 0), 1 << 5 | 31]
+        out += [kind << 6 | c, (n if n < 8 else 0) << 5 | start - pos]
+        if n >= 8:
             out.append(n)
         pos = start
     out.append(0xFF)
@@ -172,9 +232,9 @@ def decode_drawlist(data):
     cells, i, pos = {}, 0, 0
     while data[i] != 0xFF:
         kind, c = data[i] >> 6, data[i] & 63
-        pos += data[i + 1]
-        n, c2, i = 1, None, i + 2
-        if kind:
+        pos += data[i + 1] & 31
+        n, c2, i = data[i + 1] >> 5, None, i + 2
+        if not n:
             n, i = data[i], i + 1
         p, cur = pos, c
         for _ in range(n):
@@ -278,6 +338,25 @@ def speed_table(doc):
 TITLE_TEXT = [(x, 23) for x in range(5, 15)]    # where the game prints PRESS FIRE
 
 
+def ape_offset(s, name, ape):
+    """Where the game's draw_ape puts this screen's (first) ape."""
+    if not s["apes"]:
+        fail(f"{name} needs an ape: the game draws one on every screen")
+    a = s["apes"][0]
+    if (a["id"], a["f"]) != (ape["id"], ape["f"]):
+        fail(f"{name}'s ape must be the same ape, the same way round, as screen 1's")
+    pos = a["y"] * COLS + a["x"]
+    if not 0 <= pos <= 255:
+        fail(f"{name}'s ape is too low: his top left cell must be in the first 256")
+    return pos
+
+
+def without_ape(cells, s, apes):
+    """The cells a draw list has to cover: draw_ape does the screen's first ape."""
+    his = {(x, y) for x, y, _, _ in ape_cells(s["apes"][0], apes[s["apes"][0]["id"]])}
+    return {p: c for p, c in cells.items() if p not in his}
+
+
 def title_list(title, tiles, code_of, apes, ape_code):
     """The title screen's draw list. It can only use characters the game screens already have."""
     if title is None:
@@ -300,6 +379,7 @@ def title_list(title, tiles, code_of, apes, ape_code):
     hidden = [p for p in TITLE_TEXT if p in cells]
     if hidden:
         print(f"note: PRESS FIRE covers title cells {hidden}")
+    cells = without_ape(cells, title, apes)
     dl = encode_drawlist(cells)
     if decode_drawlist(dl) != cells:
         fail("title: draw list round trip failed")
@@ -364,6 +444,16 @@ def main():
                     data, col = encode(px, False, border, aux, apes[a["id"]]["name"])
                     ape_code[key] = len(glyphs)
                     glyphs.append((data, col, KINDS.index("hazard"), apes[a["id"]]["name"]))   # touching him kills
+    # One ape, drawn by the game's draw_ape on every screen and on the height screen
+    if not screens[0]["apes"]:
+        fail("screen 1 needs an ape")
+    the_ape = screens[0]["apes"][0]
+    ape_pos = [ape_offset(s, "the title" if i == 4 else f"screen {i + 1}", the_ape)
+               for i, s in enumerate(screens + [title] if title else screens)]
+    if not title:
+        ape_pos.append(ape_pos[0])
+    ape_dl = encode_drawlist({(x, y): ape_code[key] for x, y, key, _ in
+                              ape_cells({**the_ape, "x": 0, "y": 0}, apes[the_ape["id"]])})
     dyn_base = len(glyphs)
     if dyn_base > 32:
         fail(f"{dyn_base} static chars; the sprite code assumes at most 32")
@@ -407,8 +497,9 @@ def main():
         for p in HUD_POS:
             if p in cells:
                 fail(f"screen {si + 1}: cell {p} is under the score/bonus/lives display")
-        dl = encode_drawlist(cells)
-        if decode_drawlist(dl) != cells:
+        listed = without_ape(cells, s, apes)
+        dl = encode_drawlist(listed)
+        if decode_drawlist(dl) != listed:
             fail(f"screen {si + 1}: draw list round trip failed")
         belts, x = [], 0
         for y in range(ROWS):
@@ -492,7 +583,20 @@ def main():
                     fail(f"screen {si + 1}: the spring starts up to {SPRING_SPREAD} fat pixels right of the ape; "
                          f"it needs floor under cells {a['x'] + w}-{a['x'] + w + SPRING_SPREAD // 4 + 1}")
             spring_x, spring_y = (a["x"] + w) * 4, (a["y"] + h - 1) * 8
-        recs.append(dict(paul_x=gx * 4, fires=fire_counts(doc)[si], rsv=(6 if hammer else 4) - 1, spring_x=spring_x, spring_y=spring_y,
+        ext = None
+        if si + 1 in EXTEND_LADDERS:
+            tops = EXTEND_LADDERS[si + 1]
+            if si != 1 or not belts:
+                fail("extending ladders work on screen 2, the belt screen, only")
+            for lx, ly in tops:
+                if kind_at(lx, ly) != "ladder" or kind_at(lx, ly - 1) not in ("floor", "conveyor"):
+                    fail(f"screen {si + 1}: the extending ladder top {lx},{ly} must be a ladder under a floor")
+                if ly * COLS + lx > 255:
+                    fail(f"screen {si + 1}: the extending ladder top {lx},{ly} must be in the top {255 // COLS} rows")
+            if len(tops) != 2 or tops[0][1] != tops[1][1] or cells[tops[0]] != cells[tops[1]]:
+                fail(f"screen {si + 1}: the two extending ladder tops must be the same tile on the same row")
+            ext = dict(a=tops[0][1] * COLS + tops[0][0], b=tops[1][1] * COLS + tops[1][0], code=cells[tops[0]], row=tops[0][1])
+        recs.append(dict(ext=ext, paul_x=gx * 4, fires=fire_counts(doc)[si], rsv=(6 if hammer else 4) - 1, spring_x=spring_x, spring_y=spring_y,
                          dl=dl, flags=flags, rivets=rivets, belts=belts, ropes=ropes, spawn=spawn,
                          start_x=start[0] * 4, start_y=start[1] * 8, goal_y=goal_y,
                          heart=0x1E00 + (gy - 1) * COLS + gx + 1,
@@ -543,8 +647,13 @@ def main():
     springs = [r for r in recs if r["ropes"]]
     if len(springs) > 1:
         fail("only one screen can have elevators: the game keeps one spring start")
-    consts = [head, f"SPRING_X = {springs[0]['spring_x'] if springs else 0}", f"SPRING_Y = {springs[0]['spring_y'] if springs else 0}",
-              f"DYN_BASE = {dyn_base}", f"BORDER = {border}", f"AUX = {aux}", f"MAXFALL = {max_fall(doc)}", 
+    ext = next((r["ext"] for r in recs if r["ext"]), None)
+    consts = [head, f"EXT_LADDERS = {1 if ext else 0}"]
+    if ext:   # Jumpman touching the floor over them (y in EXT_LO..EXT_HI-1) can always climb up
+        consts += [f"LAD_A = {ext['a']}", f"LAD_B = {ext['b']}", f"LAD_CODE = {ext['code']}", f"LAD_COL = {glyphs[ext['code']][1]}",
+                   f"EXT_LO = {(ext['row'] - 1) * 8 - 7}", f"EXT_HI = {ext['row'] * 8}"]
+    consts += [f"SPRING_X = {springs[0]['spring_x'] if springs else 0}", f"SPRING_Y = {springs[0]['spring_y'] if springs else 0}",
+              f"DYN_BASE = {dyn_base}", f"APE_W = {apes[the_ape['id']]['w']}", f"APE_H = {apes[the_ape['id']]['h']}", f"BORDER = {border}", f"AUX = {aux}", f"MAXFALL = {max_fall(doc)}", 
               f"NBELTS = {len(belts)}", f"NCARS = {len(cars)}", f"NRIVETS = {vs['rivets'] if vs else 0}",
               f"BAR_X = {brec['ape_x'] if brec else 0}", f"BAR_Y = {brec['ape_y'] if brec else 0}",
               f"HEART = {code_of[heart]}", f"HEART_COL = {glyphs[code_of[heart]][1]}"]
@@ -564,7 +673,11 @@ def main():
     L += ["scr_spawn_x", by([r["spawn"][i][0] for r in recs for i in (0, 1)])]
     L += ["scr_spawn_y", by([r["spawn"][i][1] for r in recs for i in (0, 1)])]
     L += ["scr_dl_lo", "!byte " + ",".join(f"<dl{i}" for i in range(4))]
+    L += ["!if DEBUG = 0 { !byte <title_dl }"]    # the title, set up as a fifth screen
     L += ["scr_dl_hi", "!byte " + ",".join(f">dl{i}" for i in range(4))]
+    L += ["!if DEBUG = 0 { !byte >title_dl }"]    # the title, set up as a fifth screen
+    L += ["scr_ape", by(ape_pos[:4]), f"!if DEBUG = 0 {{ !byte {ape_pos[4]} }}"]
+    T[1:1] = ["ape_dl", by(ape_dl)]     # first in page 3: high_dl in game.asm runs on into it
     L += ["belt_y", by([(y - 1) * 8 for y, _, _ in belts] or [0]),
           "belt_c0", by([x0 for _, x0, _ in belts] or [0]),
           "belt_c1", by([x1 for _, _, x1 in belts] or [0]),

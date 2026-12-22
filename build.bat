@@ -1,5 +1,5 @@
 @echo off
-rem Builds vicape3k.prg from screens.json and game.asm, packed with Exomizer.
+rem Builds vicape3k.prg from screens.json and game.asm, packed by tools/pack.py.
 rem The packer isn't optional: the game stages code in screen RAM ($1E00), which a
 rem plain load would lose to BASIC's READY and RUN.
 cd /d "%~dp0"
