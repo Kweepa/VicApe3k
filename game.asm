@@ -1298,7 +1298,8 @@ upd_car lda frame
 .set    sta oy,x
         rts
 
-; Fireballs wander the floors and now and then take a ladder (ost = 1 down, $ff up).
+; Fireballs wander the floors and now and then take a ladder (ost = 1 down, $ff up;
+; 2 falling: the lines to move each step).
 !zone fire
 upd_fire
         bit hmv + G_FIRE
@@ -1314,8 +1315,9 @@ upd_fire
         sta ost,x
         rts
 .walk   jsr supported           ; nothing under its middle (a rivet gone from under
-        bcs +                   ; it): drop, the way it goes down a ladder
-        inc ost,x
+        bcs +                   ; it): drop, twice as fast as down a ladder
+        inc ost,x               ; (floors are on 8-line rows, so 2 at a time can't
+        inc ost,x               ; miss one)
         rts
 +       lda ox,x
         and #3
