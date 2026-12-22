@@ -1999,7 +1999,8 @@ p1_load
 p1_start
 ; Draw list: [type<<6 | code] [length<<5 | delta from last start], $ff ends.
 ; Length 0: the length is 8 or more, in a third byte. Delta is 31 at most.
-; type 0 one cell, 1 across, 2 down, 3 across counting up from code.
+; type 0 one cell, 1 across, 2 down, 3 across counting up from code, but from 2 (Girder
+; B) back to 1 (A): alternating girders.
 ; decode_at: A = the cell to start from. Both leave C set.
 !zone decode
 decode  lda #0
@@ -2053,19 +2054,18 @@ decode_at
         sta (ptr),y
         tax
         lda code_info,x
-        and #$0f
         sta (cptr),y
-        ldx #1
-        lda cmd
-        cmp #$c0
-        bcc +
+        lda #1
+        bit cmd                 ; N and V: the type's two bits
+        bpl ++
+        bvc +
         inc curcode
-        bcs ++
-+       cmp #$80
-        bcc ++
-        ldx #20
-++      txa
-        clc
+        cpx #2                  ; Girder B: back to A, so a run from either alternates
+        bne ++
+        lsr curcode             ; (3 to 1)
+        bvs ++
++       lda #20
+++      clc
         adc ptr
         sta ptr
         sta cptr

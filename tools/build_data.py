@@ -117,6 +117,11 @@ def ape_cells_of(a):
     return [(a["x"] + x, a["y"] + y, None, None) for y in range(3) for x in range(4)]
 
 
+def next_code(c):
+    """The code after c in a run counting up. Girder B goes back to A: see decode in game.asm."""
+    return 1 if c == 2 else c + 1
+
+
 def row_runs(xs, todo, y):
     """Commands for the cells at xs in row y: runs of one code, runs counting up, single cells."""
     cmds, xs, done = [], set(xs), set()
@@ -127,9 +132,9 @@ def row_runs(xs, todo, y):
         same = 0
         while x + same in xs and todo[(x + same, y)] == c:
             same += 1
-        inc = 0
-        while x + inc in xs and todo[(x + inc, y)] == c + inc:
-            inc += 1
+        inc, up = 0, c
+        while x + inc in xs and todo[(x + inc, y)] == up:
+            inc, up = inc + 1, next_code(up)
         if inc >= 2 and inc > same:
             cmds.append((y * COLS + x, 3, c, inc, None))
             n = inc
@@ -212,6 +217,14 @@ def encode_drawlist_by(cells, span):
                     over = [(y * COLS + a, 1, c, b - a, None)] + row_runs([q for q in xs if not (a <= q < b and todo[(q, y)] == c)], todo, y)
                     if list_bytes(over) < list_bytes(best):
                         best = over
+            # or the same with a run of alternating girders
+            at = [q for q in xs if todo[(q, y)] in (1, 2)]
+            if at:
+                a, b, c = at[0], at[-1] + 1, todo[(at[0], y)]
+                under = lambda q: a <= q < b and todo[(q, y)] == (c if (q - a) % 2 == 0 else 3 - c)
+                over = [(y * COLS + a, 3, c, b - a, None)] + row_runs([q for q in xs if not under(q)], todo, y)
+                if list_bytes(over) < list_bytes(best):
+                    best = over
             cmds += best
             x = end
     cmds.sort(key=lambda t: (t[0], -t[3]))   # a run before what's drawn over it
@@ -240,7 +253,7 @@ def decode_drawlist(data):
         for _ in range(n):
             cells[(p % COLS, p // COLS)] = cur
             if kind == 3:
-                cur += 1
+                cur = next_code(cur)
             p += COLS if kind == 2 else 1
     return {k: v for k, v in cells.items() if v}
 
