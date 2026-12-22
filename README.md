@@ -6,6 +6,12 @@ conveyor belts, elevators, a bouncing girder, rivets.
 
 For the **unexpanded VIC-20**.
 
+| | |
+|---|---|
+| ![Title screen](shots/title.png) | ![Screen 1: girders and barrels](shots/screen1.png) |
+| ![Screen 2: conveyor belts and pies](shots/screen2.png) | ![Screen 3: elevators and the bouncing girder](shots/screen3.png) |
+| ![Screen 4: rivets and fireballs](shots/screen4.png) | ![How high he's got: 25M and 50M](shots/height50.png) |
+
 ## 3.5K
 
 The VIC-20 boots with 3583 bytes free. VicApe3k fits in that: four screens,
@@ -76,6 +82,10 @@ The build goes in three steps:
 The packing step is required. The unpacked file can't simply be loaded, because
 BASIC writes READY and RUN over the screen memory the game uses for staging.
 
+There's about a byte to spare, so an edit can easily make the game too big;
+`tools/pack.py` stops the build if it does. Repeated tiles pack best, and a strip
+alternating Girder A and Girder B counts as a single run.
+
 ## Editing
 
 Open `editor.html` in Chrome or Edge. It saves straight to `screens.json` in
@@ -93,6 +103,15 @@ this folder.
 - **Gameplay:** Jumpman's speed, and how fast barrels, fireballs and belts
   go on each lap. The jump is set as a rise, a hang time and a mirrored fall,
   with previews of it over a barrel, across a gap, and onto a step up or down.
+
+A few positions are set in `tools/build_data.py`, not the editor:
+
+- `FIRE_START`: where fireballs start on screen 3.
+- `FIRE_ENDS`: where they start on screen 4, at the ends of the four girders
+  above the bottom one.
+- `EXTEND_LADDERS`: the tops of screen 2's extending ladders.
+
+If you move those floors or ladders, change these to match.
 
 Run `build.bat` after saving.
 
