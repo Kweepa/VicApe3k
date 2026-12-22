@@ -100,8 +100,8 @@ macc = hacc + G_JM
 mvok = hmv + G_JM
 jy0 = hmv + G_N                 ; Jumpman's y when he took off
 t0 = $02
-t1 = $03
-t2 = $04
+t1 = $34
+t2 = $1a
 t3 = $05
 t4 = $06
 ptr = $08
@@ -115,11 +115,11 @@ dbg_i = $16
 loop = $17                      ; G_JM + G_N x the lap (0-2): this lap's row of spd_tab
 dbg_cnt = $18
 dbg_joy = $19
-shift = $1a
+shift = $1e
 cx = $1b
 cy = $1c
 sy = $1d
-vpart = $1e
+vpart = $04
 hpart = $1f                     ; 0 or 8: br and mr follow bl and ml
 dcol = $20
 flip = $21
@@ -131,7 +131,6 @@ len = $27
 frame = $28
 seed = $29
 joy = $2a
-joyold = $2b
 jnew = $2c
 scrn = $2d
 lives = $2e
@@ -139,7 +138,7 @@ score = $2f                     ; 2 bytes BCD, in tens
 sv = $31
 sfx_reg = $32
 sfx_val = $33
-sfx_step = $34
+sfx_step = $03
 sfx_len = $35
 cur = $36
 bdirg = $37                     ; belts: 0 or $fe
@@ -218,10 +217,10 @@ new_game
         lda #0
         sta score
         sta score+1
+!if START { lda #START }
+        sta scrn
         lda #G_JM               ; the first lap's speeds: spd_tab row 0, read backwards
         sta loop
-        lda #START
-        sta scrn
         lda #3
         sta lives
 ; How high he's got: an ape for each screen up to this one, stacked, with its height.
@@ -249,13 +248,17 @@ next_screen
         ldx cur
         dec t1
         bpl .ape
-        lda #HIGH_WAIT
--       dex                     ; X and Y: 256 x 256 x 5 cycles, 0.3 s
+        lda #HIGH_NOTES         ; and a jingle while they're up
+.note   tax
+        ldy high_tune-1,x       ; the pitch, and how long it lasts:
+        sty $900c               ; Y x 128 x 5 cycles, 0.12-0.13 s
+-       dex
         bne -
+        dey
         dey
         bne -
         sbc #1                  ; (C still set)
-        bne -
+        bne .note
 start_screen
         jsr setup_screen
 !ifdef JMX {                    ; test builds: start somewhere else
@@ -348,7 +351,6 @@ frame_start
         beq .tomain
         jmp new_game
 
-HIGH_WAIT = 7                   ; how long the heights stay up, in 0.3 s
 HIGH_SKIP = 4 * 30              ; cells high_dl steps on before it draws the ape
 HIGH_POS = 18 * 20 + 6 - HIGH_SKIP      ; the bottom ape's top left cell, less that: a byte for all four
 !if HIGH_POS > 252 | HIGH_POS < 3 * APE_H * 20 { !error "the stack of apes doesn't fit the height screen" }
@@ -555,8 +557,8 @@ draw_obj
         bne -
 +       dex
         bpl .row
-        lda #0
-        sta vpart
+        inx                     ; X = 0
+        stx vpart
 .v      lda #0
         sta hpart
 .h      jsr draw_cell
@@ -686,7 +688,12 @@ glyph_ptr
 
 ; ---------- map queries ----------
 !zone cellkind
-; X = object, A = y in lines -> the same for the cell in its middle column
+; X = object, A = y in lines -> the same for the cell in its middle column;
+; row_below: 8 lines further down, and t3 = that line
+row_below
+        clc
+        adc #8
+        sta t3
 row_kind
         lsr
         lsr
@@ -737,17 +744,13 @@ center_col
 supported
         lda oy,x
         and #7
-        bne .no
+        bne cant
         lda oy,x
-        clc
-        adc #8
-        jsr row_kind
+        jsr row_below
         sta supk
         cmp #K_LADDER
-        bcs .no
+        bcs cant
         cmp #K_FLOOR
-        rts
-.no     clc
         rts
 
 ; The same under its left edge (supported looks at ox + 2).
@@ -762,7 +765,7 @@ sup_left
 ; X = object. C set when it can climb up / down from where it is.
 !zone ladders
 can_up  lda oy,x
-        beq .no                 ; top of the screen
+        beq cant                ; top of the screen
 !if EXT_LADDERS {
         ldy scrn                ; screen 2: touching the floor over the extending
         dey                     ; ladders, he can always climb on up, in or out
@@ -774,28 +777,23 @@ can_up  lda oy,x
 +
 }
         clc
-        adc #7
-        bcc +
+        sbc #0                  ; the line above (not off the top: leaves C set)
+        bcs +
 can_down
         lda oy,x
-        clc
-        adc #8
-+       sta t3
-        jsr row_kind
++       jsr row_below
         cmp #K_LADDER
         beq .yes
-        bcs .no
+        bcs cant
         cmp #K_FLOOR            ; a floor with a ladder under it: climb through
-        bcc .no
+        bcc cant
         lda t3
         adc #7                  ; (C set)
         jsr row_kind
         cmp #K_LADDER
         beq .yes
-.no     clc
-        rts
-.yes    sec
-        rts
+cant    clc
+.yes    rts                     ; (C set by the compare)
 
 ; X = object: a step the way it's going, as move_x.
 step_on lda odir,x
@@ -882,9 +880,8 @@ update_jumpman
         lsr                     ; SPR_HAMD is odd: C = facing right
         lda #$fc
         bcc +
-        lda #4
-+       clc
-        adc ox
+        lda #3                  ; (and C)
++       adc ox
         sta ox+1
 .touch  lda oy                  ; what is Jumpman's middle touching?
         clc
@@ -980,11 +977,8 @@ jm_jump lda jy0                 ; the floor he took off from: a rivet he passes 
 +       ldy jt
         lda jump_tab,y
         cmp #$80
-        bne +
-        lda #JS_FALL
-        sta jstate
-        rts
-+       inc jt
+        beq .fall
+        inc jt
         sta t4                  ; lines down this frame
         bit mvok                ; across on the frames he walks on
         bpl +
@@ -1018,9 +1012,9 @@ set_face                        ; A = $01 / $ff: face that way
 
 jm_walk jsr jm_support
         bcs +
-        lda #JS_FALL
-        sta jstate
         stx fallen              ; X = 0 (jm_support)
+.fall   lda #JS_FALL
+        sta jstate
         rts
 +       jsr rivet_here
         lda supk
@@ -1051,10 +1045,9 @@ jm_walk jsr jm_support
         asl
         asl
         sta t4
-        sec
-        sbc ox
+        sbc ox                  ; (C clear: one less)
         clc
-        adc #1
+        adc #2
         cmp #3
         bcs .horiz
         lda joy
@@ -1147,12 +1140,9 @@ jm_support                      ; X = 0 (only Jumpman's code calls it)
 rivet_here
         lda oy
 rivet_track                     ; A = his oy when on the floor to look at. X = 0, kept
-        clc
-        adc #8
-        sta t3
         dec ox                  ; fat pixel 0 (row_kind looks at ox + 2)
         dec ox
-        jsr row_kind
+        jsr row_below
         inc ox
         inc ox
         cmp #K_RIVET
@@ -1682,18 +1672,15 @@ overlap lda ox,x
         cmp #5
         bcs +
         lda oy,x
-        sec
-        sbc oy,y
+        sbc oy,y                ; (C clear: one less)
         clc
-        adc #5
+        adc #6
         cmp #11
 +       rts
 
 ; ---------- input ----------
 !zone joy
 read_joy
-        lda joy
-        sta joyold
 !if DEBUG {
         lda dbg_cnt
         bne +
@@ -1728,9 +1715,9 @@ read_joy
         and #$7f
 +       eor #$ff
 }
-        sta joy
-        lda joyold
-        eor #$ff
+        tay                     ; jnew: down now, and not last time
+        eor joy
+        sty joy
         and joy
         sta jnew
         rts
@@ -1816,11 +1803,15 @@ sound_off
 
 ; ---------- tables ----------
 !source "gen/tables.a"
+high_tune                       ; backwards: A - E F# A - B . C#, held, and a rest that turns the voice off.
+                                ; Under $80 is silence. All even, as Y goes down in twos
+        !byte 0, 0, 0, 0, 0, $e0, $e0, $20, $dc, 0, $d8, $d0, $ca, 0, $d8
+HIGH_NOTES = * - high_tune
 ;             jump die  win  pick smash score
 sfx_r   !byte 2,   2,   1,   2,   3,    2
-sfx_v   !byte $c0, $f8, $c8, $e0, $e8,  $e8
 sfx_s   !byte 2,   $ff, 1,   1,   $fe,  1
 sfx_l   !byte 12,  50,  50,  14,  10,   8
+sfx_v   !byte $c0, $f8, $c8, $e0, $e8,  $e8
 !source "gen/lists.a"
 !if DEBUG {
 !source "gen/script.a"
@@ -1835,9 +1826,7 @@ sfx_l   !byte 12,  50,  50,  14,  10,   8
 !if * != CHARS + DYN_BASE * 8 { !error "character count does not match DYN_BASE" }
 
 !zone init
-init    sei
-        cld
-        ldx #$ff
+init    ldx #$ff                ; (interrupts are off already, by tools/unpack.asm, and decimal mode by the KERNAL)
         txs
         lda #$7f
         sta $911e               ; VIA interrupts off (this also stops RESTORE's NMI)
@@ -1867,11 +1856,10 @@ init    sei
         dex
         bpl -
         inx
--       lda t0                  ; row address tables
-        sta rowlo,x
-        lda t1
+-       lda t1                  ; row address tables
         sta rowhi,x
         lda t0
+        sta rowlo,x
         clc
         adc #20
         sta t0
@@ -1880,8 +1868,7 @@ init    sei
 +       inx
         cpx #24
         bne -
-        lda #$5a
-        sta seed
+        sta seed                ; (A = $e0: anything but 0)
         lda #>CHARS
         sta gp2+1
 !if DEBUG = 0 {                 ; (test runs go straight in: their scripts never press fire)
@@ -1946,8 +1933,7 @@ clear_screen                    ; and the variables from CLR on. Leaves X = 0
         rts
 
 setup_screen
-        jsr clear_screen
-        jsr sound_off
+        jsr clear_screen        ; (no effect is still sounding: they're shorter than gtimer)
         lda #SET_A
         jsr start_set
         ldx scrn
